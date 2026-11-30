@@ -2228,7 +2228,8 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
             <li><b>MISMO Money</b> (the Financial System) tells the portal which invoices Aptify shows as paid.</li>
             <li><b>Member 360</b> shows each company&rsquo;s sponsorship activity in a Sponsorship section on its record. It reads a list GitHub makes from the portal&rsquo;s records (every company, prospects included: its Aptify Company ID when a record gives one, the prospect&rsquo;s stage, owner, last touch and next step, each sponsorship with its amount, status, invoice and payment dates, and the latest thing that happened). The list is remade within minutes of any change and every morning; Member 360 only reads it and never changes anything here. System Health shows when it was last made.</li>
           </ul>
-          <p>The portal&rsquo;s records are kept in MISMO&rsquo;s private data store. Every save is shared with everyone else using the portal within about 20 seconds.</p>
+          <p>The portal&rsquo;s records are kept in MISMO&rsquo;s private data store. Every save is shared with everyone else using the portal within about 2 minutes (a quiet screen checks every 3 minutes, and a hidden tab checks as soon as it is shown again).</p>
+          <p>All of MISMO&rsquo;s apps share one GitHub account, which allows a set number of saves and reads an hour. If it runs out, a quiet line at the foot of the page says so: your change stays on screen and saves by itself within a few minutes. Leave the tab open until the line goes away.</p>
         </div>
       </details>
 
@@ -8968,8 +8969,92 @@ a series deal is counted once, at its full amount.</div>
      (collection(...).onSnapshot, doc(...).set/update/delete), so nothing else changed. */
   var RELAY_URL = "https://rgvdi67cg27o5kcmiytcqbqnrm0hmztx.lambda-url.us-east-1.on.aws";
   var RELAY_PROJECT = "sponsorship";
-  var POLL_MS = 20000;
   var RS = window.ResourcesSession || null;
+
+  /* ---- GitHub's hourly limit (CN-117, November 29, 2026) ----
+     Every app's relay calls share one GitHub account and its 5,000 calls an hour; on Nov 23 it
+     ran out and every app's saves failed until the hour reset. So this page re-reads its own
+     files far less often than it used to (every 20 seconds, every file):
+       busy files (BUSY_FILES)      every 2 minutes, every 3 when nobody has touched the page for 5 minutes
+       everything else              every 15 minutes
+       while the tab is hidden      nothing; one catch-up read when it shows again
+     A rate-limit answer from the relay (HTTP 429, error RATE_LIMITED, or a message containing
+     "rate limit exceeded") pauses every relay call from this page for 5 minutes, or until the
+     reset time the answer gives. A save that meets it stays on screen and is sent when the pause
+     ends; it is never taken back. A quiet line at the foot of the page says so. */
+  var POLL_TICK_MS = 20000;                 // how often the page looks whether a re-read is due (no call unless one is)
+  var BUSY_MS = 2 * 60000, BUSY_IDLE_MS = 3 * 60000, QUIET_MS = 15 * 60000, IDLE_AFTER_MS = 5 * 60000;
+  var RL_PAUSE_MS = 5 * 60000;
+  var BUSY_FILES = {applications:1, leads:1, outbox:1, "outbox-sent":1, inbox:1, "inbox-taken":1, log:1, mailin:1, touchpoints:1};
+  var RL = {until:0, waiting:0};
+  var lastInput = Date.now();
+  ["pointerdown", "keydown", "wheel", "touchstart", "mousemove"].forEach(function(t){
+    document.addEventListener(t, function(){ lastInput = Date.now(); }, {passive:true, capture:true});
+  });
+  function relayPaused(){ return Date.now() < RL.until; }
+  /* true for any of the three ways a rate limit is answered */
+  function isRateLimit(status, body){
+    if(status === 429) return true;
+    var b = body || {};
+    if(b.code === "RATE_LIMITED" || b.error === "RATE_LIMITED") return true;
+    return /rate limit exceeded/i.test(String(b.message || "") + " " + String(typeof b.error === "string" ? b.error : ""));
+  }
+  /* the reset time the answer gives, if any (Retry-After seconds, a reset time in epoch seconds or ISO) */
+  function rlResetAt(headers, body){
+    var b = body || {}, now = Date.now(), t = NaN;
+    var ra = headers && headers.get && headers.get("Retry-After");
+    if(ra && isFinite(Number(ra))) t = now + Number(ra) * 1000;
+    var r = b.retryAfter != null ? now + Number(b.retryAfter) * 1000 : (b.resetAt || b.reset || (headers && headers.get && headers.get("X-RateLimit-Reset")));
+    if(isNaN(t) && r != null){
+      if(typeof r === "number" || /^\d+$/.test(String(r))){ var n = Number(r); t = n > 1e12 ? n : (n > 1e9 ? n * 1000 : now + n * 1000); }
+      else t = Date.parse(r);
+    }
+    if(isNaN(t) || t <= now) return now + RL_PAUSE_MS;
+    return Math.min(t, now + 65 * 60000);   // never more than the hour GitHub resets in
+  }
+  function rlHit(headers, body){
+    RL.until = Math.max(RL.until, rlResetAt(headers, body));
+    rlLine();
+  }
+  /* the quiet line: only while a save is waiting, or while the pause is on */
+  function rlLine(){
+    var el = document.getElementById("rl-line");
+    if(!el){
+      el = document.createElement("div"); el.id = "rl-line"; el.setAttribute("role", "status");
+      el.style.cssText = "position:fixed;right:14px;bottom:12px;z-index:900;max-width:min(440px,calc(100vw - 28px));" +
+        "background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;font:500 12.5px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;";
+      document.body.appendChild(el);
+    }
+    var on = RL.waiting > 0 || relayPaused();
+    el.style.display = on ? "" : "none";
+    if(!on) return;
+    el.textContent = RL.waiting > 0
+      ? "GitHub\u2019s hourly limit was reached. Your change is kept here and will save shortly, by itself; please leave this tab open."
+      : "GitHub\u2019s hourly limit was reached, so the portal is pausing its refreshes for a few minutes.";
+  }
+  /* resolves when the pause is over (plus a few seconds, so every open tab doesn't send at once) */
+  function rlWait(){
+    RL.waiting++; rlLine();
+    var ms = Math.max(0, RL.until - Date.now()) + 2000 + Math.random() * 15000;
+    return new Promise(function(r){ setTimeout(r, ms); }).then(function(){
+      RL.waiting--; rlLine();
+      if(relayPaused()) return rlWait();   // another answer moved the pause on while this one waited
+    });
+  }
+  /* any relay call outside relayDb (another system's feed): skipped while paused, and notes a rate-limit answer */
+  function relayFetch(url, opts){
+    if(relayPaused()) return Promise.reject({code:"RATE_LIMITED"});
+    return fetch(url, opts).then(function(r){
+      if(r.ok) return r;
+      return r.clone().json().catch(function(){ return {}; }).then(function(b){
+        if(isRateLimit(r.status, b)) rlHit(r.headers, b);
+        return r;
+      });
+    });
+  }
+  window.addEventListener("beforeunload", function(ev){
+    if(RL.waiting > 0){ ev.preventDefault(); ev.returnValue = ""; }
+  });
 
   function relayDb(){
     var files = {};   // name -> {data, sha, loaded, listeners:[], queue:Promise}
@@ -8990,6 +9075,7 @@ a series deal is counted once, at its full amount.</div>
         if(!write || !RS || retried) return Promise.reject({code:"SIGNED_OUT"});
         return askToFinish().then(function(){ return call(method, name, body, true); });
       }
+      if(relayPaused()) return Promise.reject({status:429, code:"RATE_LIMITED"});   // GitHub's hourly limit: nothing is sent
       return fetch(RELAY_URL + "/" + RELAY_PROJECT + "/data/" + name, {
         method: method, cache: "no-store",
         headers: Object.assign({"Authorization":"Bearer " + tok}, body ? {"Content-Type":"application/json"} : {}),
@@ -8998,6 +9084,7 @@ a series deal is counted once, at its full amount.</div>
         return r.json().catch(function(){ return {}; }).then(function(b){
           if(r.ok) return b;
           var err = {status:r.status, code:(b && b.error) || ("HTTP_" + r.status), message:b && b.message};
+          if(isRateLimit(r.status, b)){ rlHit(r.headers, b); err.code = "RATE_LIMITED"; err.status = 429; }
           if(r.status === 401 && RS && write && !retried){
             return askToFinish().then(function(){ return call(method, name, body, true); });
           }
@@ -9034,11 +9121,12 @@ a series deal is counted once, at its full amount.</div>
        it, carrying the file as it was. Believing it put the old record back on screen, and the
        next save of that record then wrote the old copy over the new one — a note saved a
        moment earlier was lost (found September 29, 2026). So a re-read is ignored if a save is
-       in progress or finished while it was out; the next one, 20 seconds later, catches up.
+       in progress or finished while it was out; the next one catches up.
        Loads made by a save itself (after a conflict) pass force and are always believed. */
     function load(name, force){
       var f = file(name), saves0 = f.saves;
       return call("GET", name).then(function(b){
+        f.readAt = Date.now();
         if(!force && f.loaded && (f.saving > 0 || f.saves !== saves0)) return f;
         var changed = !f.loaded || b.sha !== f.sha;
         f.data = clean(b.data, kindOf(name)); f.sha = b.sha || null; f.loaded = true;
@@ -9046,11 +9134,19 @@ a series deal is counted once, at its full amount.</div>
         return f;
       });
     }
-    /* One save at a time per file, each re-applying its own change after a conflict. */
+    /* One save at a time per file, each re-applying its own change after a conflict.
+       A save that meets GitHub's hourly limit waits it out and is sent again (CN-117): the
+       change stays on screen and the promise only settles once it is saved. */
     function mutate(name, fn){
       var f = file(name);
       f.saving++;
       var job = f.queue.then(function attempt(tries){
+        return attemptOnce(tries).catch(function(err){
+          if(err && err.code === "RATE_LIMITED") return rlWait().then(function(){ return attempt(tries); });
+          throw err;
+        });
+      });
+      function attemptOnce(tries){
         tries = tries || 0;
         var ready = f.loaded ? Promise.resolve(f) : load(name, true);
         return ready.then(function(){
@@ -9063,19 +9159,26 @@ a series deal is counted once, at its full amount.</div>
             return Object.assign({id:id}, next.docs[id]);
           });
           return call("PUT", name, {content: next, sha: f.sha}).then(function(b){
-            f.data = next; f.sha = b.sha; f.saves++; notify(f);
+            f.data = next; f.sha = b.sha; f.saves++; f.readAt = Date.now(); notify(f);
           }, function(err){
             if(err && err.status === 409 && tries < 7){
               return new Promise(function(r){ setTimeout(r, 150 + Math.random() * 350 * (tries + 1)); })
-                .then(function(){ return load(name, true); }).then(function(){ return attempt(tries + 1); });
+                .then(function(){ return load(name, true); }).then(function(){ return attemptOnce(tries + 1); });
             }
             throw err;
           });
         });
-      });
+      }
       job.then(function(){ f.saving--; }, function(){ f.saving--; });
       f.queue = job.catch(function(){});
       return job;
+    }
+    /* the first read of a file: a rate-limit answer is waited out rather than shown as a failure */
+    function firstLoad(name){
+      return load(name).catch(function(e){
+        if(e && e.code === "RATE_LIMITED") return rlWait().then(function(){ return firstLoad(name); });
+        throw e;
+      });
     }
     function docsSnap(f){
       var docs = f.data && f.data.docs ? f.data.docs : {};
@@ -9088,7 +9191,7 @@ a series deal is counted once, at its full amount.</div>
         return {onSnapshot: function(cb, errCb){
           var f = file(name);
           f.listeners.push(function(){ cb(docsSnap(f)); });
-          load(name).catch(function(e){
+          firstLoad(name).catch(function(e){
             if(e && e.status === 404){
               f.data = clean(null, kindOf(name)); f.loaded = true; cb(docsSnap(f));
               /* A missing records file looks exactly like an empty portal, and anything
@@ -9107,7 +9210,7 @@ a series deal is counted once, at its full amount.</div>
             onSnapshot: function(cb, errCb){
               var f = file("log");
               f.listeners.push(function(){ cb({exists:true, data:function(){ return f.data; }}); });
-              load("log").catch(function(e){
+              firstLoad("log").catch(function(e){
                 if(e && e.status === 404){ f.data = {entries:[]}; f.loaded = true; return; }
                 if(errCb) errCb(e);
               });
@@ -9169,22 +9272,36 @@ a series deal is counted once, at its full amount.</div>
          2026), which can be a few MB each and must not ride along with the 20-second re-reads. */
       once: function(name){ return call("GET", name).then(function(b){ return b ? b.data : null; }); },
       /* write a whole file once (a logo), over whatever is there */
-      putOnce: function(name, content){
-        return call("GET", name).then(function(b){ return call("PUT", name, {content:content, sha:(b && b.sha) || null}); });
+      putOnce: function putOnce(name, content){
+        return call("GET", name).then(function(b){ return call("PUT", name, {content:content, sha:(b && b.sha) || null}); })
+          .catch(function(e){
+            if(e && e.code === "RATE_LIMITED") return rlWait().then(function(){ return putOnce(name, content); });
+            throw e;
+          });
       },
       /* A file this page only reads and never writes, handed over exactly as stored
          (null until whoever owns it has written it). There is deliberately no save. */
       raw: function(name, cb){
         var f = file(name);
         f.listeners.push(function(){ cb(f.data); });
-        load(name).catch(function(e){
+        firstLoad(name).catch(function(e){
           if(e && e.status === 404){ f.data = null; f.loaded = true; cb(null); }
         });
       },
-      /* The relay has no push, so everyone's screen catches up by re-reading every 20 seconds.
-         A file only re-renders when its version actually changed. */
-      poll: function(){
-        Object.keys(files).forEach(function(n){ if(files[n].loaded) load(n).catch(function(){}); });
+      /* The relay has no push, so everyone's screen catches up by re-reading: busy files every
+         2 minutes (3 when the page is idle), the rest every 15 (CN-117). Called every 20 seconds;
+         only files that are due are read. catchUp (the tab showing again) reads every file not
+         read in the last minute. A file only re-renders when its version actually changed. */
+      poll: function(catchUp){
+        if(relayPaused()) return;
+        var now = Date.now(), idle = now - lastInput > IDLE_AFTER_MS;
+        Object.keys(files).forEach(function(n){
+          var f = files[n]; if(!f.loaded || f.polling) return;
+          var every = catchUp ? 60000 : (BUSY_FILES[n] ? (idle ? BUSY_IDLE_MS : BUSY_MS) : QUIET_MS);
+          if(now - (f.readAt || 0) < every - 1000) return;
+          f.polling = true;
+          load(n).then(function(){ f.polling = false; }, function(){ f.polling = false; f.readAt = Date.now(); });
+        });
       }
     };
     return api;
@@ -9278,7 +9395,7 @@ a series deal is counted once, at its full amount.</div>
   function loadHqAgenda(){
     var tok = RS && RS.token && RS.token(); if(!tok) return;
     var get = function(n){
-      return fetch(RELAY_URL + "/summit-hq/data/" + n, {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
+      return relayFetch(RELAY_URL + "/summit-hq/data/" + n, {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
         .then(function(r){ return r.ok ? r.json() : null; }).then(function(b){ return (b && b.data && b.data.docs) || {}; }, function(){ return {}; });
     };
     try{
@@ -9558,9 +9675,17 @@ a series deal is counted once, at its full amount.</div>
   loadWebFeeds();
   loadHqAgenda();
   loadDeskFeed();
-  setInterval(loadDeskFeed, 5 * 60 * 1000);   // Bernie's entries come in while the portal is open
   loadMediaFeed();
-  setInterval(loadMediaFeed, 10 * 60 * 1000); // MISMO Media's sponsor posts
+  /* Bernie's entries and MISMO Media's sponsor posts come in while the portal is open: read again
+     every 15 minutes while the tab shows, never while it is hidden, and once when it shows again
+     after 15 minutes or more (CN-117, Nov 29, 2026; they were every 5 and 10 minutes) */
+  var feedsReadAt = Date.now();
+  function feedsAgain(){
+    if(document.hidden || relayPaused() || Date.now() - feedsReadAt < QUIET_MS - 1000) return;
+    feedsReadAt = Date.now(); loadDeskFeed(); loadMediaFeed();
+  }
+  setInterval(feedsAgain, 60000);
+  document.addEventListener("visibilitychange", feedsAgain);
 
   function fromProspectus(r){
     var ref = txt(r.reference).toUpperCase();
@@ -9917,7 +10042,7 @@ a series deal is counted once, at its full amount.</div>
   function loadMediaFeed(){
     var tok = RS && RS.token && RS.token(); if(!tok) return;
     try{
-      fetch(RELAY_URL + "/marketing-hq/data/feed-sponsor-benefits", {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
+      relayFetch(RELAY_URL + "/marketing-hq/data/feed-sponsor-benefits", {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(b){
           var d = b && b.data && (b.data.doc || b.data); if(!d || !d.entries) return;
@@ -9946,7 +10071,7 @@ a series deal is counted once, at its full amount.</div>
   function loadDeskFeed(){
     var tok = RS && RS.token && RS.token(); if(!tok) return;
     try{
-      fetch(RELAY_URL + "/summit-hq/data/feed-desk-sponsor", {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
+      relayFetch(RELAY_URL + "/summit-hq/data/feed-desk-sponsor", {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(b){ var d = b && b.data && (b.data.doc || b.data); if(d && d.entries){ deskFeed = d; applyDesk(); } }, function(){});
     }catch(e){}
@@ -13039,7 +13164,7 @@ a series deal is counted once, at its full amount.</div>
   /* another system's file through the relay, read only, with the viewer's own sign-in */
   function hlExt(path){
     var tok = RS && RS.token && RS.token(); if(!tok) return Promise.resolve({no:"signed out"});
-    return fetch(RELAY_URL + "/" + path, {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
+    return relayFetch(RELAY_URL + "/" + path, {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
       .then(function(r){ if(r.status === 403 || r.status === 401) return {no:"no access"}; if(!r.ok) return {no:"HTTP " + r.status}; return r.json().then(function(b){ return {data:(b && b.data) || null}; }); }, function(e){ return {no:String(e && e.message || e)}; });
   }
   function hlSaved(d){ d = d || {}; return d.savedAt || d.writtenAt || d.updatedAt || d.updated || (d.doc && (d.doc.savedAt || d.doc.updatedAt)) || ""; }
@@ -13058,7 +13183,7 @@ a series deal is counted once, at its full amount.</div>
        workflow "Member 360 Feed", tools/member360-feed.js) on every change to the records and every morning */
     {key:"m360", name:"Member 360 Sponsorship List", what:"Every company's sponsorship activity, read by Member 360 (written by GitHub, sent nowhere)", every:"On each change, and daily", late:1.5, bad:3, own:"feed-member360"}];
   function hlCheck(){
-    if(HL.busy || !db) return Promise.resolve(HL.rows);
+    if(HL.busy || !db || relayPaused()) return Promise.resolve(HL.rows);
     HL.busy = true;
     var rows = [];
     return Promise.all(HL_FEEDS.map(function(f){
@@ -13446,8 +13571,8 @@ a series deal is counted once, at its full amount.</div>
         renderAll();
       }catch(err){ loadFailed("reading the prospects", err && err.message); }
     }, failed("loading the prospects"));
-    setInterval(function(){ if(!document.hidden) d.poll(); }, POLL_MS);
-    document.addEventListener("visibilitychange", function(){ if(!document.hidden) d.poll(); });
+    setInterval(function(){ if(!document.hidden) d.poll(); }, POLL_TICK_MS);
+    document.addEventListener("visibilitychange", function(){ if(!document.hidden) d.poll(true); });
     hlStart();
   }
 

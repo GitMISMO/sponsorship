@@ -180,7 +180,7 @@ Asked for by Jonna ("create an activity tab like member 360 and a system health 
 - **Pipeline**: `#flow-types` (Summit / Workgroup / Other) sits above the band in `.flowkinds`, with `#flow-kindnote`.
 - **Also Waiting** (`#op-also`): number boxes (`data-awt`: apps, late, inv, mail, newp) and one pane at a time
   (`.aw-pane`, `opState.aw`); the mismosponsor@ box (`#flow-mailbox`) and New Prospects (`#flow-newbox`) are panes.
-- **MISMO Media**: `loadMediaFeed` reads `/marketing-hq/data/feed-sponsor-benefits` (read only, every 10 minutes);
+- **MISMO Media**: `loadMediaFeed` reads `/marketing-hq/data/feed-sponsor-benefits` (read only, every 15 minutes while the tab shows; CN-117);
   `mediaDone(a, summit, "linkedin"|"micdup")` makes those two benefits show done. Shape in the Connections Map:
   `{updatedAt, entries:{<id>:{appNo, company, summit, benefit, status, on, url, by, at}}}`; matched on appNo, else
   company name; no summit = every summit; draft/planned/cancelled ignored. Nothing is written to the records.
@@ -424,13 +424,39 @@ sees (an MBA ACH payment, a credit memo), marks the record Paid the same as ente
 here, with the usual Payment Made email, and never touches a record already Paid. An entry is applied only when its newest `at` is later than `deskAppliedAt` on the
 record, so it never overwrites a later edit made here. The history line starts "From the
 Registration Desk". It runs whenever someone who can edit has the portal open (the feed is read
-again every five minutes) and in the hourly background work, which reads the feed from
+again every 15 minutes while the tab shows; CN-117) and in the hourly background work, which reads the feed from
 GitMISMO/summit-hq-data with `SUMMIT_HQ_DATA_TOKEN` or else the data key; a key that can't read it
 just leaves the entries for the next person who opens the portal, and the run summary says so.
 
 **The Desk reads these field names; if one ever changes, tell Jonna:** event, status, company,
 contactName, contactEmail, opportunity, amountDue, invoiceNumber, invoiceDate, compCode, numComps,
 lastFollowUpDate, paymentReceivedDate, inKind.
+
+## GitHub's hourly limit (CN-117, November 29, 2026)
+
+Every app's relay calls share one GitHub account and its 5,000 calls an hour; on November 23 it ran out
+and every app's saves failed until the hour reset. The portal used to re-read every file it had open every
+20 seconds. Now (`POLL_TICK_MS`, `BUSY_MS`, `BUSY_IDLE_MS`, `QUIET_MS` and `BUSY_FILES` in `index.html`):
+
+| What | How often |
+| --- | --- |
+| Busy files: applications, leads, outbox, outbox-sent, inbox, inbox-taken, log, mailin, touchpoints | every 2 minutes; every 3 when nobody has touched the page for 5 minutes |
+| Everything else of its own (settings, companies, plans, webinars, health, prospects-removed, MISMO Money's two files) | every 15 minutes |
+| Other systems' feeds (Registration Desk, MISMO Media) | every 15 minutes (were 5 and 10) |
+| System Health's check, the version check | every 30 and 15 minutes, as before |
+| Any of these while the tab is hidden | nothing; one catch-up read when it shows again (files not read in the last minute) |
+
+A rate-limit answer from the relay (HTTP 429, error `RATE_LIMITED`, or a message containing "rate limit
+exceeded") pauses every relay call from the page for 5 minutes, or until the reset time it gives
+(`Retry-After`, `resetAt`/`reset`; never more than 65 minutes). A save that meets it stays on screen and is sent
+again when the pause ends (`mutate` and `putOnce` wait it out with `rlWait`; nothing is taken back), with a quiet
+line at the foot of the page (`#rl-line`) and a "leave this page?" prompt if the tab is closed before it saves.
+A first read that meets it waits too, rather than showing "Couldn't finish". In practice,
+`__practice.rateLimitNext(file, times, method, retryAfter)` forces the answer; the checks use it.
+
+The GitHub jobs: the hourly robot's schedule is in the site repo (7 am to 7 pm Eastern, needed for intake and
+payments); sponsorship-data's Member 360 Feed and Website Sponsor Signal run on changes plus once a day and use
+GitHub's own job key, not a MISMOGH key. None needed changing.
 
 ## Background work
 

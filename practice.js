@@ -69,11 +69,19 @@
     s.sent = s.sent.slice(0, 200);
   }
 
-  var failNext = {};
+  var failNext = {}, rateNext = {}, gets = {};
   /* the save relay: GET returns {data, sha}; PUT {content, sha} saves or answers 409 */
   function relay(method, name, body){
     var s = store(), f = s.files[name];
+    /* GitHub's hourly limit, the way the relay answers it (checks only, CN-117) */
+    if(rateNext[name] && rateNext[name].times > 0 && (!rateNext[name].method || rateNext[name].method === method)){
+      rateNext[name].times--;
+      var ra = rateNext[name].retryAfter;
+      return Promise.resolve(new Response(JSON.stringify({error: "RATE_LIMITED", message: "API rate limit exceeded"}),
+        {status: 429, headers: Object.assign({"Content-Type": "application/json"}, ra != null ? {"Retry-After": String(ra)} : {})}));
+    }
     if(method === "GET"){
+      gets[name] = (gets[name] || 0) + 1;
       if(!f) return reply(200, {data: null, sha: null});   // as the relay answers for a file not made yet
       return reply(200, {data: f.data, sha: "p" + f.sha});
     }
@@ -253,6 +261,11 @@
     setList: function(fn){ fn(store().list); keep(); },
     sent: function(){ return JSON.parse(JSON.stringify(store().sent)); },
     /* the next n saves of file `n` fail */
-    failNext: function(n, times){ failNext[n] = times || 1; }
+    failNext: function(n, times){ failNext[n] = times == null ? 1 : times; },
+    /* the next n calls (method "PUT", "GET" or either) to file `n` are answered 429 RATE_LIMITED,
+       with Retry-After seconds if given */
+    rateLimitNext: function(n, times, method, retryAfter){ rateNext[n] = {times: times || 1, method: method || "", retryAfter: retryAfter}; },
+    /* how many times each file has been read */
+    gets: function(){ return JSON.parse(JSON.stringify(gets)); }
   };
 })();

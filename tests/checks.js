@@ -454,6 +454,44 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(hl.some(([k, v]) => /applications/.test(v.msg)), 'the failed save is not kept for System Health: ' + JSON.stringify(hl).slice(0, 200));
     await P(portal, () => document.getElementById('d-close').click());
   });
+  /* GitHub's hourly limit (CN-117, November 29, 2026): a save that meets it is kept and sent after */
+  await check('a save that hits GitHub\'s hourly limit (429) is kept on screen and saved after the pause', async () => {
+    const before = (await fileOf('applications')).docs['app-ms27-t0008'];
+    expect(before.status !== 'Approved', 'the practice record is already Approved');
+    await openRec('app-ms27-t0008'); await portal.waitForTimeout(300);
+    await P(portal, () => { document.getElementById('toast').innerText = ''; window.__practice.rateLimitNext('applications', 1, 'PUT', 3); });
+    await portal.click('#drawer [data-setstatus="Approved"]'); await portal.waitForTimeout(2500);
+    const mid = (await fileOf('applications')).docs['app-ms27-t0008'];
+    expect(mid.status === before.status, 'the save went through during the pause');
+    const line = await P(portal, () => { const e = document.getElementById('rl-line'); return e && e.style.display !== 'none' ? e.textContent : ''; });
+    expect(/will save shortly/.test(line), 'no quiet line saying the change will save shortly: ' + line);
+    let tst = await P(portal, () => document.getElementById('toast').innerText);
+    expect(!/NOT saved/i.test(tst), 'the change was reported as not saved: ' + tst.slice(0, 200));
+    let after = null;
+    for (let i = 0; i < 30; i++) {
+      await portal.waitForTimeout(1000);
+      after = (await fileOf('applications')).docs['app-ms27-t0008'];
+      if (after.status === 'Approved') break;
+    }
+    expect(after.status === 'Approved', 'the change was not saved after the pause (status ' + after.status + ')');
+    await portal.waitForTimeout(500);
+    const gone = await P(portal, () => { const e = document.getElementById('rl-line'); return !e || e.style.display === 'none'; });
+    expect(gone, 'the quiet line is still showing after the save');
+    tst = await P(portal, () => document.getElementById('toast').innerText);
+    expect(!/NOT saved/i.test(tst), 'the change was reported as not saved: ' + tst.slice(0, 200));
+    await P(portal, () => document.getElementById('d-close').click());
+  });
+  await check('the portal does not re-read its files every 20 seconds (CN-117)', async () => {
+    const g0 = await P(portal, () => window.__practice.gets());
+    /* 45 seconds: the old 20-second re-reads read every file twice or more; now each is read at most once */
+    await portal.waitForTimeout(45000);
+    const g1 = await P(portal, () => window.__practice.gets());
+    const more = Object.keys(g1).filter(n => (g1[n] || 0) - (g0[n] || 0) > 1);
+    expect(!more.length, 'files read more than once in 45 seconds: ' + more.join(', '));
+    const src = fs.readFileSync(path.join(PORTAL, 'index.html'), 'utf8');
+    expect(/BUSY_MS = 2 \* 60000, BUSY_IDLE_MS = 3 \* 60000, QUIET_MS = 15 \* 60000/.test(src), 'the re-read timings (2, 3 and 15 minutes) have changed');
+    expect(!/setInterval\(load(Desk|Media)Feed/.test(src), 'another system\'s feed is re-read on its own timer again (it must skip hidden tabs and the pause)');
+  });
   const toTodo = async () => {
     await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
     await portal.click('.tab[data-view="todo"]'); await portal.waitForTimeout(300);

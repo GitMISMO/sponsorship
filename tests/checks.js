@@ -696,6 +696,11 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.click('[data-mailpick="m-t-3"][data-name="Contoso Mortgage"]'); await portal.waitForTimeout(1500);
     const m3 = (await fileOf('mailin')).docs['m-t-3'];
     expect(m3.st === 'logged' && m3.coName === 'Contoso Mortgage', 'picking a company did not log it: ' + m3.st);
+    /* an email picked by hand keeps its whole text, the same as one matched on its own (November 30, 2026) */
+    const mt = await P(portal, () => { const f = Object.keys(window.__practice.store().files).filter(n => /^mailtext-/.test(n)); return f.map(n => window.__practice.file(n)); });
+    const kept = mt.map(f => (f && f.docs && f.docs[m3.tp]) || null).filter(Boolean)[0];
+    expect(kept && /A question about our sponsorship/.test(kept.text), 'the picked email\'s whole text was not kept: ' + JSON.stringify(kept));
+    expect(!(m3.m && m3.m.body), 'the picked email\'s text was left in the mailbox file too');
     await openRec('app-t-paid'); await portal.waitForTimeout(500);
     const dr = await P(portal, () => document.getElementById('drawer').innerText);
     expect(/Badge artwork/.test(dr), 'the sponsor\'s record does not show its emails');

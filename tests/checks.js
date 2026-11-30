@@ -646,6 +646,21 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const help = await P(portal, () => document.getElementById('flow-goal').innerText);
     expect(/MISMO Money/.test(help) && /a Series counts a third/.test(help), 'the band does not say where the forecast comes from');
   });
+  await check('every right-hand panel has the expand button, the company card included, and it is remembered', async () => {
+    const ids = await P(portal, () => ['drawer', 'stage', 'lead-drawer', 'bill-drawer', 'imp', 'pimp', 'co-panel'].filter(id => !document.querySelector('#' + id + ' > .dhead .widebtn')));
+    expect(!ids.length, 'no expand button on: ' + ids.join(', '));
+    await toFlow();
+    await portal.click('#flow-body tr[data-fid] td:first-child'); await portal.waitForTimeout(600);
+    expect(await portal.isVisible('#co-panel.on'), 'the company card did not open');
+    const w0 = await P(portal, () => document.getElementById('co-panel').getBoundingClientRect().width);
+    await portal.click('#co-panel > .dhead .widebtn'); await portal.waitForTimeout(400);
+    const w1 = await P(portal, () => document.getElementById('co-panel').getBoundingClientRect().width);
+    const kept = await P(portal, () => localStorage.getItem('mismo.portal.panelwide'));
+    await portal.click('#co-panel > .dhead .widebtn'); await portal.waitForTimeout(300);
+    const w2 = await P(portal, () => document.getElementById('co-panel').getBoundingClientRect().width);
+    await P(portal, () => document.getElementById('co-close').click());
+    expect(w1 > w0 + 200 && Math.abs(w2 - w0) < 2 && kept === '1', 'expand: ' + w0 + ' → ' + w1 + ' → ' + w2 + ', remembered ' + kept);
+  });
   await check('a workgroup prospect starts its sponsorship, filled in', async () => {
     await toFlow(); await portal.click('[data-ftype="workgroup"]'); await portal.waitForTimeout(200);
     /* a Pipeline row opens the company; its See the Prospect button opens the prospect inside the card */

@@ -2399,8 +2399,9 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
           <ul>
             <li><b>Activity</b> (under Records) works like Member 360&rsquo;s: everything the team saved or changed, the touchpoints they logged, the emails they forwarded to mismosponsor@ and the outreach they planned, newest first and grouped by day. What the portal and the hourly robot do on their own isn&rsquo;t listed.</li>
             <li>The boxes across the top count changes, touchpoints, forwarded emails and people for the period picked. The dark band shows the last 14 days, <b>Who Did What</b> and the <b>Kind of Work</b>. Select a box, a name or a kind to see just those, or use the search, Who, What and When filters. A company name opens its card.</li>
-            <li><b>System Health</b> (under Help, for admins) shows whether everything feeding and leaving the portal is working: MISMO Money payments, applications from the prospectus and whether they were taken in, the mismosponsor@ mailbox, the Registration Desk, the Summit HQ agenda and MISMO Media; the price list and the Sponsorship Requests list check; the Team Emails flow and any failed emails; failed saves; how full the data files are; the hourly robot; and <b>Rule Checks</b>, made-up examples run through the portal&rsquo;s own code plus checks on the records (no duplicate numbers, every application has a company).</li>
-            <li>Every open copy of the portal checks every 30 minutes, and the robot every hour. A red number on System Health in the menu means something needs a look. Nothing is emailed from it: the GitHub health check every morning at 8 am ET emails Jonna if it fails.</li>
+            <li><b>System Health</b> (under Help, for Jonna only) shows whether everything feeding and leaving the portal is working: MISMO Money payments, applications from the prospectus and whether they were taken in, the mismosponsor@ mailbox, the Registration Desk, the Summit HQ agenda and MISMO Media; the price list and the Sponsorship Requests list check; the Team Emails flow and any failed emails; failed saves; whether the records files are there; GitHub&rsquo;s hourly limit; how full the data files are; the hourly robot; and <b>Rule Checks</b>, made-up examples run through the portal&rsquo;s own code plus checks on the records (no duplicate numbers, every application has a company).</li>
+            <li>Every open copy of the portal checks every 30 minutes, and the robot every hour. A red number on System Health in the menu means something needs a look; each Problem or Warning line says what&rsquo;s wrong, since when, and what fixes it. Nothing is emailed from it: the GitHub health check every morning at 8 am ET emails Jonna if it fails.</li>
+            <li>Problems in the background (a flow, a feed from another system, GitHub&rsquo;s hourly limit, the list check, storage) never pop up on the screens the team works in; they show here instead. Messages about your own change stay: if a save doesn&rsquo;t go through, or waits a few minutes and then saves by itself, the page tells you.</li>
             <li>When a newer version of the portal is published, a bar at the top asks you to reload, so nobody keeps working in an old copy.</li>
           </ul>
         </div>
@@ -3856,8 +3857,8 @@ a series deal is counted once, at its full amount.</div>
   function saveFailed(name, who, e, appId){
     if(e && e.code === "invalid_argument"){ canWrite = false; readOnlyNotice(); return; }
     try{ hlLogErr(name, e); }catch(x){}
-    var why = e && e.code === "SIGNED_OUT" ? "you were signed out" : e && e.status === 409 ? "someone else was saving at the same moment" : "the data store didn't answer";
-    toast((who || "That record") + " was NOT saved (" + why + "). The screen now shows what is saved. Please make the change again.", "bad", "Not Saved", true);
+    var why = e && e.code === "SIGNED_OUT" ? "you were signed out" : e && e.status === 409 ? "someone else was saving at the same moment" : "it didn't go through";
+    toast((who || "That record") + " was not saved (" + why + "). The screen now shows what is saved; please make the change again.", "warn", "Not Saved", true);
     if(db && db.reload) db.reload(name).then(function(){
       /* the open record shows what is saved, not the change that didn't land */
       if(appId && current && current.id === appId){ openDrawer(appId, null); $("d-msg").textContent = "Not saved"; $("d-msg").className = "savemsg err"; }
@@ -3988,9 +3989,9 @@ a series deal is counted once, at its full amount.</div>
 
   function loadFailed(what, detail){
     var b = $("conn-banner");
-    b.className = "banner bad";
-    b.innerHTML = "<b>Couldn't finish " + esc(what) + ".</b> The figures on this page are not the real " +
-      "ones — don't rely on them until this is fixed." + (detail ? " (" + esc(String(detail)) + ")" : "");
+    /* the page this person just opened didn't fully load: said calmly, with no system named (CN-120) */
+    b.className = "banner";
+    b.innerHTML = "<b>Some records didn't load.</b> Reload the page to see everything; until then, totals here may be incomplete.";
     b.style.display = "";
   }
 
@@ -8991,7 +8992,7 @@ a series deal is counted once, at its full amount.</div>
   var BUSY_MS = 2 * 60000, BUSY_IDLE_MS = 3 * 60000, QUIET_MS = 15 * 60000, IDLE_AFTER_MS = 5 * 60000;
   var RL_PAUSE_MS = 5 * 60000;
   var BUSY_FILES = {applications:1, leads:1, outbox:1, "outbox-sent":1, inbox:1, "inbox-taken":1, log:1, mailin:1, touchpoints:1};
-  var RL = {until:0, waiting:0};
+  var RL = {until:0, waiting:0, saving:0, hitAt:"", hlTimer:0};
   var lastInput = Date.now();
   ["pointerdown", "keydown", "wheel", "touchstart", "mousemove"].forEach(function(t){
     document.addEventListener(t, function(){ lastInput = Date.now(); }, {passive:true, capture:true});
@@ -9018,10 +9019,15 @@ a series deal is counted once, at its full amount.</div>
     return Math.min(t, now + 65 * 60000);   // never more than the hour GitHub resets in
   }
   function rlHit(headers, body){
+    if(!relayPaused()) RL.hitAt = new Date().toISOString();
     RL.until = Math.max(RL.until, rlResetAt(headers, body));
     rlLine();
+    /* System Health (not the screen) says the refreshes are paused; checked again once the pause is over */
+    clearTimeout(RL.hlTimer);
+    RL.hlTimer = setTimeout(function(){ try{ hlCheck(); }catch(e){} }, Math.max(0, RL.until - Date.now()) + 5000);
   }
-  /* the quiet line: only while a save is waiting, or while the pause is on */
+  /* the quiet line: only while one of this person's own saves is waiting (CN-120: the pause itself is a
+     background problem, so it shows on System Health, not here, and the line names no system) */
   function rlLine(){
     var el = document.getElementById("rl-line");
     if(!el){
@@ -9030,20 +9036,18 @@ a series deal is counted once, at its full amount.</div>
         "background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;font:500 12.5px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;";
       document.body.appendChild(el);
     }
-    var on = RL.waiting > 0 || relayPaused();
+    var on = RL.saving > 0;
     el.style.display = on ? "" : "none";
     if(!on) return;
-    el.textContent = RL.waiting > 0
-      ? "GitHub\u2019s hourly limit was reached. Your change is kept here and will save shortly, by itself; please leave this tab open."
-      : "GitHub\u2019s hourly limit was reached, so the portal is pausing its refreshes for a few minutes.";
+    el.textContent = "Your change is kept here and will save shortly, by itself. Please leave this tab open.";
   }
   /* resolves when the pause is over (plus a few seconds, so every open tab doesn't send at once) */
-  function rlWait(){
-    RL.waiting++; rlLine();
+  function rlWait(save){
+    RL.waiting++; if(save) RL.saving++; rlLine();
     var ms = Math.max(0, RL.until - Date.now()) + 2000 + Math.random() * 15000;
     return new Promise(function(r){ setTimeout(r, ms); }).then(function(){
-      RL.waiting--; rlLine();
-      if(relayPaused()) return rlWait();   // another answer moved the pause on while this one waited
+      RL.waiting--; if(save) RL.saving--; rlLine();
+      if(relayPaused()) return rlWait(save);   // another answer moved the pause on while this one waited
     });
   }
   /* any relay call outside relayDb (another system's feed): skipped while paused, and notes a rate-limit answer */
@@ -9058,7 +9062,7 @@ a series deal is counted once, at its full amount.</div>
     });
   }
   window.addEventListener("beforeunload", function(ev){
-    if(RL.waiting > 0){ ev.preventDefault(); ev.returnValue = ""; }
+    if(RL.saving > 0){ ev.preventDefault(); ev.returnValue = ""; }
   });
 
   function relayDb(){
@@ -9147,7 +9151,7 @@ a series deal is counted once, at its full amount.</div>
       f.saving++;
       var job = f.queue.then(function attempt(tries){
         return attemptOnce(tries).catch(function(err){
-          if(err && err.code === "RATE_LIMITED") return rlWait().then(function(){ return attempt(tries); });
+          if(err && err.code === "RATE_LIMITED") return rlWait(true).then(function(){ return attempt(tries); });
           throw err;
         });
       });
@@ -9280,7 +9284,7 @@ a series deal is counted once, at its full amount.</div>
       putOnce: function putOnce(name, content){
         return call("GET", name).then(function(b){ return call("PUT", name, {content:content, sha:(b && b.sha) || null}); })
           .catch(function(e){
-            if(e && e.code === "RATE_LIMITED") return rlWait().then(function(){ return putOnce(name, content); });
+            if(e && e.code === "RATE_LIMITED") return rlWait(true).then(function(){ return putOnce(name, content); });
             throw e;
           });
       },
@@ -9312,12 +9316,12 @@ a series deal is counted once, at its full amount.</div>
     return api;
   }
 
+  /* A missing records file looks exactly like an empty portal. It used to be a red banner for everyone; since
+     CN-120 (November 30, 2026) it is a Problem line on System Health (Saved Records), for Jonna only. */
   var missing = {};
   function missingFile(name){
-    missing[name] = 1;
-    var list = Object.keys(missing).map(function(n){ return "data/" + n + ".json"; }).join(" and ");
-    relayBanner("<b>The portal's saved records weren't found.</b> The data store has no " + esc(list) +
-      ", so everything here shows 0. Don't enter anything until the records are put back — tell Jonna.", "bad");
+    if(!missing[name]) missing[name] = new Date().toISOString();
+    try{ hlCheck(); }catch(e){}
   }
 
   function relayBanner(html, tone){
@@ -9836,20 +9840,27 @@ a series deal is counted once, at its full amount.</div>
     if(byHand) toast(sent ? sent + " record" + (sent === 1 ? "" : "s") + " sent to the list again. It usually catches up within a minute."
                           : "Nothing to send.", "", "Sponsorship Requests List");
   }
+  /* On Inventory only "checking" and "matches" show. A failed check or a mismatch is a check that runs on its
+     own, so since CN-120 (November 30, 2026) it is a System Health line for Jonna (listSyncDetail), not a note here. */
   function listSyncHtml(){
     var s = listSync, when = s.at ? s.at.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : "";
     if(s.state === "waiting" || s.state === "checking") return '<div class="dnote" style="margin-top:22px;">Checking the Sponsorship Requests list against these records\u2026</div>';
-    if(s.state === "error") return '<div class="dnote warn" style="margin-top:22px;"><b>The Sponsorship Requests list couldn\u2019t be checked</b> (' + esc(s.err) + '). The daily health check also watches the Availability flow.</div>';
     if(s.state === "ok") return '<div class="dnote" style="margin-top:22px;"><b>The Sponsorship Requests list matches these records.</b> Checked at ' + esc(when) + '; the prospectuses show what is here.</div>';
-    var html = '<div class="dnote warn" style="margin-top:22px;"><b>The Sponsorship Requests list doesn\u2019t match these records</b> (checked at ' + esc(when) + ').';
-    if(s.resend.length) html += '<div style="margin-top:6px;">The list has these wrong or missing, so they were sent to it again: ' +
+    return "";
+  }
+  /* what's wrong with the list, and what fixes it, for System Health */
+  function listSyncDetail(){
+    var s = listSync, html = "";
+    if(s.state === "error") return '<div>The check couldn\u2019t run (' + esc(s.err) + '). It runs again each time the portal opens; if it keeps failing, look at the Sponsorship Availability flow in Power Automate.</div>';
+    if(s.state !== "off") return "";
+    if(s.resend.length) html += '<div>The list has these wrong or missing, so they were sent to it again: ' +
       s.resend.map(function(a){ return '<span class="taker" data-open="' + esc(a.id) + '">' + esc(a.company || a.appNo) + '</span>'; }).join(", ") +
       '. <button class="btn ghost sm" type="button" id="list-resend">Send Again Now</button></div>';
-    if(s.extra.length) html += '<div style="margin-top:6px;">The list counts ' + s.extra.length + ' slot' + (s.extra.length === 1 ? "" : "s") +
+    if(s.extra.length) html += '<div>The list counts ' + s.extra.length + ' slot' + (s.extra.length === 1 ? "" : "s") +
       ' no record here accounts for, so the prospectuses show ' + (s.extra.length === 1 ? "it" : "them") + ' as sold: ' +
       s.extra.map(function(r){ return esc([r.program, r.tier, r.opportunity, r.day].filter(Boolean).join(" \u00b7 ")); }).join("; ") +
       '. Set ' + (s.extra.length === 1 ? "that row" : "those rows") + ' to Declined in the SharePoint list, or add the record here.</div>';
-    return html + '</div>';
+    return html;
   }
   document.addEventListener("click", function(ev){
     if(ev.target && ev.target.id === "list-resend"){ fixListSync(true); }
@@ -10179,7 +10190,7 @@ a series deal is counted once, at its full amount.</div>
       : "not yet") + "</b>";
     el.title = when ? "From MISMO Money" + (through ? " \u00b7 payments through " + through : "")
                     : "MISMO Money hasn\u2019t sent payment information yet";
-    el.classList.toggle("stale", !!when && (Date.now() - when.getTime()) > 3 * 864e5);
+    el.classList.remove("stale");   // a late MISMO Money file shows on System Health, not here (CN-120)
     el.hidden = false;
   }
   function paintMoneyBanner(){
@@ -13173,6 +13184,13 @@ a series deal is counted once, at its full amount.</div>
     return d.toLocaleDateString("en-US", {month:"short", day:"numeric"}) + ", " + d.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"}) + " · " + ago;
   }
   function hlIsAdmin(){ return myRole === "admin"; }
+  /* System Health, its menu button and its count are Jonna's only (CN-120, November 30, 2026): other staff,
+     admins included, never see background problems. In the practice copy the practice user stands in for her. */
+  var HL_JONNA = ["jcritchley@mismo.org"];
+  function hlIsJonna(){
+    var s = (RS && RS.current && RS.current()) || {}, e = String(s.email || "").trim().toLowerCase();
+    return hlIsAdmin() && (HL_JONNA.indexOf(e) >= 0 || (!!window.__practice && e === "practice@example.org"));
+  }
   /* another system's file through the relay, read only, with the viewer's own sign-in */
   function hlExt(path){
     var tok = RS && RS.token && RS.token(); if(!tok) return Promise.resolve({no:"signed out"});
@@ -13182,9 +13200,9 @@ a series deal is counted once, at its full amount.</div>
   function hlSaved(d){ d = d || {}; return d.savedAt || d.writtenAt || d.updatedAt || d.updated || (d.doc && (d.doc.savedAt || d.doc.updatedAt)) || ""; }
   /* feeds: how often each should update, in days, before it shows late (yellow) and then stale (red) */
   var HL_FEEDS = [
-    {key:"money", name:"MISMO Money Payments", what:"Paid Aptify sponsorship orders, matched to the records", every:"Daily", late:2, bad:4, at:function(){ return moneyFeed && (moneyFeed.writtenAt || moneyFeed.savedAt) || ""; }},
+    {key:"money", name:"MISMO Money Payments", what:"Paid Aptify sponsorship orders, matched to the records", every:"Daily", late:2, bad:4, fix:"MISMO Money writes it every weekday morning; if it stays late, check MISMO Money's daily payments run", at:function(){ return moneyFeed && (moneyFeed.writtenAt || moneyFeed.savedAt) || ""; }},
     /* each summit's forecast, for Goal vs. Pipeline (November 28, 2026); "waiting" until MISMO Money first writes it */
-    {key:"forecast", name:"MISMO Money Forecast", what:"Each summit's sponsorship forecast, for Goal vs. Pipeline", every:"Daily", late:3, bad:7, waiting:"Not shared by MISMO Money yet",
+    {key:"forecast", name:"MISMO Money Forecast", what:"Each summit's sponsorship forecast, for Goal vs. Pipeline", every:"Daily", late:3, bad:7, waiting:"Not shared by MISMO Money yet", fix:"MISMO Money makes it daily; if it stays late, check MISMO Money's forecast run",
       at:function(){ return forecastFeed && (forecastFeed.madeAt || forecastFeed.writtenAt) || ""; }},
     {key:"intake", name:"Prospectus Applications", what:"The Sponsorship Intake flow: applications from the online prospectus", every:"When one comes in", info:true, own:"inbox"},
     {key:"mailin", name:"mismosponsor@ Mailbox", what:"Emails forwarded, copied or Bcc'd to " + MAIL_ADDR, every:"When one comes in", info:true, own:"mailin"},
@@ -13193,7 +13211,7 @@ a series deal is counted once, at its full amount.</div>
     {key:"media", name:"MISMO Media Benefits", what:"LinkedIn posts and Mic'd Up invitations done for sponsors", every:"When MISMO Media saves", info:true, ext:"marketing-hq/data/feed-sponsor-benefits"},
     /* outgoing (CN-016, Nov 24, 2026): the read-only list Member 360 reads, written by GitHub (sponsorship-data
        workflow "Member 360 Feed", tools/member360-feed.js) on every change to the records and every morning */
-    {key:"m360", name:"Member 360 Sponsorship List", what:"Every company's sponsorship activity, read by Member 360 (written by GitHub, sent nowhere)", every:"On each change, and daily", late:1.5, bad:3, own:"feed-member360"}];
+    {key:"m360", name:"Member 360 Sponsorship List", what:"Every company's sponsorship activity, read by Member 360 (written by GitHub, sent nowhere)", every:"On each change, and daily", late:1.5, bad:3, own:"feed-member360", fix:"Run the Member 360 Feed workflow in GitMISMO/sponsorship-data's Actions tab and look at why the last run failed"}];
   function hlCheck(){
     if(HL.busy || !db || relayPaused()) return Promise.resolve(HL.rows);
     HL.busy = true;
@@ -13209,14 +13227,15 @@ a series deal is counted once, at its full amount.</div>
         else if(f.info){ lv = "info"; note = ""; }
         else if(!at && f.waiting){ lv = "info"; note = f.waiting; }
         else { var a = hlAge(at); lv = !at ? "bad" : a > f.bad ? "bad" : a > f.late ? "warn" : "ok"; note = !at ? "Couldn't be read" : lv === "bad" ? "Hasn't updated in " + Math.floor(a) + " days" : lv === "warn" ? "Running late" : "On time"; }
-        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:f.what, when:at, every:f.every, level:lv, note:note, feed:true});
+        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:f.what, when:at, every:f.every, level:lv, note:note, feed:true,
+          fix:r.no ? "Usually clears on the next check; if it stays, the file may have moved or the relay may be down" : f.fix || ""});
       });
       /* applications the intake flow saved that nobody's portal has taken in yet */
       var have = {}; apps.forEach(function(a){ if(a.prospectusRef) have[refKey(a.prospectusRef)] = 1; });
       var waiting = (inboxItems || []).filter(function(x){ var k = x && refKey(x.reference); return k && !have[k] && !inboxTaken[k]; });
       var inAt = hlSaved((res[1] || {}).data);
       rows.push({grp:"feeds", key:"intake-taken", name:"Applications Taken In", what:"Each application from the prospectus becomes a record the next time the portal is open (or within the hour by the robot)",
-        when:"", every:"", level:waiting.length && hlAge(inAt) * 24 > 2 ? "bad" : waiting.length ? "warn" : "ok", note:waiting.length ? waiting.length + " waiting to be taken in" : "All taken in"});
+        when:"", every:"", fix:"Opening the portal with edit access takes them in; if they stay, look at the hourly robot below", level:waiting.length && hlAge(inAt) * 24 > 2 ? "bad" : waiting.length ? "warn" : "ok", note:waiting.length ? waiting.length + " waiting to be taken in" : "All taken in"});
       var need = Object.keys(mailDocs).filter(function(id){ return mailDocs[id] && mailDocs[id].st === "need"; });
       rows.push({grp:"feeds", key:"mail-need", name:"Forwarded Emails Without a Company", what:"Emails to " + MAIL_ADDR + " the portal couldn't match to one company", when:"", every:"",
         level:need.length ? "warn" : "ok", note:need.length ? need.length + " to pick" : "None"});
@@ -13225,15 +13244,17 @@ a series deal is counted once, at its full amount.</div>
       var ls = listSync || {};
       rows.push({grp:"feeds", key:"list-sync", name:"Sponsorship Requests List", what:"The SharePoint list the prospectuses read sold slots from, checked against the records", when:ls.at ? new Date(ls.at).toISOString() : "", every:"Each time the portal opens",
         level:ls.state === "ok" ? "ok" : ls.state === "off" ? "warn" : ls.state === "error" ? "bad" : "info",
-        note:ls.state === "ok" ? "Matches the records" : ls.state === "off" ? (ls.resend.length + " to send again, " + ls.extra.length + " extra on the list") : ls.state === "error" ? "Couldn't check: " + ls.err : "Checking"});
+        note:ls.state === "ok" ? "Matches the records" : ls.state === "off" ? (ls.resend.length + " to send again, " + ls.extra.length + " extra on the list") : ls.state === "error" ? "Couldn't check" : "Checking",
+        fix:ls.state === "off" ? "Records the list has wrong are sent again by themselves; extra slots need setting to Declined in the SharePoint list" : "It checks again each time the portal opens; if it keeps failing, look at the Availability flow"});
       /* email: anything queued and not sent, and failures */
       var stuck = outbox.filter(function(o){ return o && o.status === "queued" && !outboxSent[o.id] && hlAge(o.queuedAt) * 1440 > 20; });
       var last = ""; Object.keys(outboxSent).forEach(function(id){ var s = outboxSent[id]; if(s && s.sentAt && s.sentAt > last) last = s.sentAt; });
       rows.push({grp:"email", key:"email-flow", name:"Team Emails Flow", what:"Power Automate sending the emails and list updates the portal queues", when:last, every:"Within a minute",
-        level:stuck.length ? "bad" : "ok", note:stuck.length ? stuck.length + " waiting more than 20 minutes" : "Nothing waiting", ids:stuck.map(function(o){ return o.id; })});
+        level:stuck.length ? "bad" : "ok", note:stuck.length ? stuck.length + " waiting more than 20 minutes" : "Nothing waiting",
+        fix:"Check that the Sponsorship Team Emails flow is on in Power Automate and look at its last runs; queued emails go once it runs", ids:stuck.map(function(o){ return o.id; })});
       var fails = outbox.filter(function(o){ return o && (o.status === "failed" || (outboxSent[o.id] && /fail/i.test(outboxSent[o.id].status || ""))) && hlAge(o.queuedAt) <= 7; });
       rows.push({grp:"email", key:"email-failed", name:"Failed Emails, Last 7 Days", what:"Emails or list updates the flow could not send", when:fails.length ? fails.map(function(o){ return o.queuedAt; }).sort().pop() : "", every:"",
-        level:fails.length ? "bad" : "ok", note:fails.length ? fails.length + " failed" : "None", ids:fails.map(function(o){ return o.id; })});
+        level:fails.length ? "bad" : "ok", note:fails.length ? fails.length + " failed" : "None", fix:"Open each record and use Send Alert; the flow's run history says why it failed", ids:fails.map(function(o){ return o.id; })});
       /* payment follow-ups, started from the record (November 21-22, 2026) */
       var sent30 = 0, lastFu = "", nextFu = null, nowDue = [], onN = 0;
       ["workgroup", "other"].forEach(function(kind){ billList(kind).forEach(function(r){
@@ -13248,21 +13269,35 @@ a series deal is counted once, at its full amount.</div>
       /* saves */
       var errs = HL.errs.filter(function(x){ return hlAge(x.at) <= 7; });
       rows.push({grp:"saves", key:"saves-failed", name:"Failed Saves, Last 7 Days", what:"Changes someone made that did not save (the portal says Not Saved on screen)", when:errs.length ? errs[0].at : "", every:"",
-        level:errs.length ? "warn" : "ok", note:errs.length ? errs.length + " failed save" + (errs.length === 1 ? "" : "s") : "None"});
+        level:errs.length ? "warn" : "ok", note:errs.length ? errs.length + " failed save" + (errs.length === 1 ? "" : "s") : "None",
+        fix:"The person was told on screen to make the change again; many at once usually means the relay was down"});
+      /* the records files themselves (was a red banner for everyone before CN-120) */
+      var gone = Object.keys(missing);
+      if(gone.length) rows.push({grp:"saves", key:"records-missing", name:"Saved Records", what:"The portal's own records files in GitMISMO/sponsorship-data", when:gone.map(function(n){ return missing[n]; }).sort()[0], every:"",
+        level:"bad", note:gone.map(function(n){ return "data/" + n + ".json"; }).join(" and ") + " not found, so the portal shows 0",
+        fix:"Put the file back from sponsorship-data's history before anyone enters anything; anything entered meanwhile starts a new file"});
+      /* GitHub's hourly limit on the relay (CN-117): the pause used to show on screen; since CN-120 only here */
+      var rlOn = relayPaused(), rlRecent = RL.hitAt && hlAge(RL.hitAt) * 24 < 2;
+      rows.push({grp:"saves", key:"rate-limit", name:"GitHub's Hourly Limit", what:"Every app's relay calls share 5,000 GitHub calls an hour; when they run out, this page pauses its refreshes and saves wait, then carry on by themselves", when:RL.hitAt || "", every:"",
+        level:rlOn || rlRecent ? "warn" : "ok", note:rlOn ? "Reached; refreshes paused until " + new Date(RL.until).toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"}) : rlRecent ? "Reached, now over" : "Not reached",
+        fix:"Nothing to do for one pause; if it happens every day, an app is reading too often"});
       return hlStorage().then(function(st){
         var top = st && st.files && st.files[0];
         if(top){ var pct = Math.round(top.len / 940000 * 100);
           rows.push({grp:"saves", key:"storage", name:"Storage", what:"Biggest data file against the relay's 1 MB save limit", when:st.at, every:"Every 6 hours",
-            level:pct >= 90 ? "bad" : pct >= 75 ? "warn" : "ok", note:top.n + " is " + pct + "% full"}); }
+            level:pct >= 90 ? "bad" : pct >= 75 ? "warn" : "ok", note:top.n + " is " + pct + "% full",
+            fix:"Move old entries of " + top.n + " into a monthly file, as the activity log does"}); }
       });
     }).then(function(){
       /* the robot, and rule checks */
       var hm = HL.hm || {}, ra = hlAge(hm.robotAt);
       rows.push({grp:"checks", key:"robot", name:"Background Work (GitHub)", what:"The hourly robot that takes in applications and records payments when nobody has the portal open", when:hm.robotAt || "", every:"Hourly, 7 am to 7 pm ET",
-        level:!hm.robotAt ? "info" : ra > 2 ? "bad" : ra > 1.1 ? "warn" : "ok", note:!hm.robotAt ? "Not on record yet" : ra > 1.1 ? "Hasn't run in " + Math.floor(ra * 24) + " hours" : "Running"});
+        level:!hm.robotAt ? "info" : ra > 2 ? "bad" : ra > 1.1 ? "warn" : "ok", note:!hm.robotAt ? "Not on record yet" : ra > 1.1 ? "Hasn't run in " + Math.floor(ra * 24) + " hours" : "Running",
+        fix:"Look at Sponsorship Background Work in GitMISMO.github.io's Actions tab (outside 7 am to 7 pm ET it doesn't run)"});
       var R = hlRuleChecks(), bad = R.filter(function(x){ return !x.ok; }); HL.checks = R;
       rows.push({grp:"checks", key:"rule-checks", name:"Rule Checks", what:R.length + " made-up examples and data checks run through the portal's own code", when:new Date().toISOString(), every:"Every check",
-        level:bad.length ? "bad" : "ok", note:bad.length ? bad.length + " failing" : "All " + R.length + " pass"});
+        level:bad.length ? "bad" : "ok", note:bad.length ? bad.length + " failing" : "All " + R.length + " pass",
+        fix:"See Rule Checks below for what each expected and got"});
       HL.rows = rows; HL.at = new Date().toISOString();
       return hlRecord(rows);
     }).then(function(){ HL.busy = false; hlPaint(); return HL.rows; }, function(e){ HL.busy = false; console.error("health", e); hlPaint(); return HL.rows; });
@@ -13320,15 +13355,20 @@ a series deal is counted once, at its full amount.</div>
   function hlPaint(){
     var rows = HL.rows || [], nb = rows.filter(function(r){ return r.level === "bad"; }).length, nw = rows.filter(function(r){ return r.level === "warn"; }).length;
     var pip = $("pip-health"); if(pip){ pip.textContent = nb; pip.className = "pip" + (nb ? "" : " quiet"); }
-    var tab = $("tab-health"); if(tab) tab.hidden = !hlIsAdmin();
+    var tab = $("tab-health"); if(tab) tab.hidden = !hlIsJonna();
     if(currentView !== "health" || !$("hl-sum")) return;
+    if(!hlIsJonna()){ showView("home"); return; }
     var no = rows.filter(function(r){ return r.level === "ok"; }).length, hm = HL.hm || {};
-    $("hl-sum").innerHTML = [[nb, "Need a look", "bad"], [nw, "Running late", "warn"], [no, "On time", "ok"], [HL.at ? hlWhen(HL.at).split(" · ")[1] : "Not yet", "Last checked", ""]].map(function(k){
+    $("hl-sum").innerHTML = [[nb, "Problems", "bad"], [nw, "Warnings", "warn"], [no, "On time", "ok"], [HL.at ? hlWhen(HL.at).split(" · ")[1] : "Not yet", "Last checked", ""]].map(function(k){
       return '<div class="hl-k ' + (k[2] && k[0] ? k[2] : k[2] === "ok" ? "ok" : "") + '"><b>' + esc(String(k[0])) + '</b><span>' + k[1] + '</span></div>'; }).join("");
-    var lab = {ok:"On time", warn:"Late", bad:"Needs a look", info:"Last update"};
+    var lab = {ok:"On time", warn:"Warning", bad:"Problem", info:"Last update"};
+    var pre = {warn:"Warning: ", bad:"Problem: "};
     var row = function(r){
       var x = '<div class="hl-r"><div class="hl-d ' + r.level + '"></div><div><div class="hl-n">' + esc(r.name) + '</div><div class="hl-w">' + esc(r.what) + (r.every ? " · " + esc(r.every) : "") + '</div>' +
-        (r.when || r.feed ? '<div class="hl-t">' + (r.when ? "Last: " + esc(hlWhen(r.when)) : "Last: none on record") + '</div>' : '') + '</div><div class="hl-s ' + r.level + '">' + esc(r.note || lab[r.level]) + '</div>';
+        (r.when || r.feed ? '<div class="hl-t">' + (r.when ? (r.key === "records-missing" ? "Since: " : "Last: ") + esc(hlWhen(r.when)) : "Last: none on record") + '</div>' : '') +
+        (pre[r.level] && r.fix ? '<div class="hl-t">What fixes it: ' + esc(r.fix) + '</div>' : '') +
+        '</div><div class="hl-s ' + r.level + '">' + esc(r.note ? (pre[r.level] || "") + r.note : lab[r.level]) + '</div>';
+      if(r.key === "list-sync" && listSyncDetail()) x += '<div class="hl-list">' + listSyncDetail() + '</div>';
       if((r.key === "email-flow" || r.key === "email-failed") && (r.ids || []).length){
         x += '<div class="hl-list">' + r.ids.slice(0, 12).map(function(id){ var o = outbox.filter(function(z){ return z.id === id; })[0] || {};
           return '<div><b>' + esc(hlWhen(o.queuedAt).split(" · ")[0]) + '</b> · ' + esc(ALERT_LABEL[o.kind] || (o.kind === "status" ? "List update" : o.kind || "Email")) + (o.appNo ? " · " + esc(o.appNo) : "") + (o.toNames ? " · to " + esc(o.toNames) : "") + '</div>'; }).join("") + '</div>';
@@ -13355,6 +13395,7 @@ a series deal is counted once, at its full amount.</div>
     b.disabled = true; b.textContent = "Checking…"; HL.store = null;
     hlCheck().then(function(){ b.disabled = false; b.textContent = "Check Now"; });
   });
+  window.__health = {paint: hlPaint, check: hlCheck, isJonna: function(){ return hlIsJonna(); }};   // for the checks (CN-120)
   function hlStart(){
     db.collection("health").onSnapshot(function(snap){
       var errs = [];

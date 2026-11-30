@@ -354,7 +354,12 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.waitForFunction(() => !/Checking the Sponsorship Requests list/.test(document.getElementById('stock-body').textContent), null, { timeout: 25000 }).catch(() => {});
     await portal.waitForTimeout(2000);
     note = await P(portal, () => (document.getElementById('view-stock') || document.body).textContent);
-    expect(/doesn.t match these records/.test(note) && /Fabrikam Title/.test(note) && /Banner Sponsor/.test(note), 'the mismatch was not reported: ' + (note.match(/Sponsorship Requests list[\s\S]{0,300}/) || ['(nothing)'])[0]);
+    /* CN-120: a check that runs on its own reports on System Health, not on Inventory */
+    expect(!/doesn.t match these records|couldn.t be checked|Availability flow/.test(note), 'Inventory still shows the list check\'s problem: ' + (note.match(/Sponsorship Requests list[\s\S]{0,200}/) || ['(nothing)'])[0]);
+    await portal.click('.tab[data-view="health"]'); await portal.waitForTimeout(300);
+    await portal.click('#hl-now'); await portal.waitForFunction(() => !document.getElementById('hl-now').disabled, null, {timeout: 20000});
+    note = await P(portal, () => document.getElementById('hl-feeds').innerText);
+    expect(/Sponsorship Requests List/.test(note) && /Warning:/.test(note) && /Fabrikam Title/.test(note) && /Banner Sponsor/.test(note) && /What fixes it/.test(note), 'the mismatch is not on System Health: ' + (note.match(/Sponsorship Requests List[\s\S]{0,400}/) || ['(nothing)'])[0]);
     const row = (await P(portal, () => window.__practice.list())).find(r => r.reference === 'MS27-T0003');
     expect(row && row.status === 'Approved', 'Fabrikam was not sent to the list again');
     await portal.click('.tab[data-view="flow"]').catch(() => {});
@@ -465,6 +470,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(mid.status === before.status, 'the save went through during the pause');
     const line = await P(portal, () => { const e = document.getElementById('rl-line'); return e && e.style.display !== 'none' ? e.textContent : ''; });
     expect(/will save shortly/.test(line), 'no quiet line saying the change will save shortly: ' + line);
+    expect(!/GitHub|limit|relay|flow/i.test(line), 'the quiet line names a system (CN-120): ' + line);
     let tst = await P(portal, () => document.getElementById('toast').innerText);
     expect(!/NOT saved/i.test(tst), 'the change was reported as not saved: ' + tst.slice(0, 200));
     let after = null;
@@ -477,6 +483,10 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.waitForTimeout(500);
     const gone = await P(portal, () => { const e = document.getElementById('rl-line'); return !e || e.style.display === 'none'; });
     expect(gone, 'the quiet line is still showing after the save');
+    /* CN-120: the pause itself is a Warning on System Health */
+    const rows = await P(portal, () => window.__health.check().then(r => (r || []).map(x => ({key: x.key, level: x.level, note: x.note, fix: x.fix}))));
+    const rl = rows.find(r => r.key === 'rate-limit');
+    expect(rl && rl.level === 'warn' && rl.fix, 'GitHub\'s hourly limit is not a Warning line on System Health: ' + JSON.stringify(rl));
     tst = await P(portal, () => document.getElementById('toast').innerText);
     expect(!/NOT saved/i.test(tst), 'the change was reported as not saved: ' + tst.slice(0, 200));
     await P(portal, () => document.getElementById('d-close').click());
@@ -1103,7 +1113,12 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.selectOption('#act-what', '');
   });
   await check('System Health checks the feeds, the email flow, saves and the rule checks, and keeps the result', async () => {
-    expect(await P(portal, () => !document.getElementById('tab-health').hidden), 'System Health is not in the menu for an admin');
+    expect(await P(portal, () => !document.getElementById('tab-health').hidden), 'System Health is not in the menu for Jonna');
+    /* CN-120: another admin doesn't see System Health or its count */
+    const other = await P(portal, () => { const w = window.ResourcesSession.current(), was = w.email; w.email = 'amoses@mismo.org'; window.__health.paint();
+      const hid = document.getElementById('tab-health').hidden; w.email = was; window.__health.paint(); return hid; });
+    expect(other, 'System Health shows in the menu for an admin who is not Jonna');
+    expect(await P(portal, () => !document.getElementById('money-stamp').classList.contains('stale')), 'the MISMO Money date in the left panel is still marked late (CN-120)');
     await portal.click('.tab[data-view="health"]'); await portal.waitForTimeout(300);
     await portal.click('#hl-now'); await portal.waitForFunction(() => !document.getElementById('hl-now').disabled, null, {timeout: 20000});
     const v = await P(portal, () => ({feeds: document.getElementById('hl-feeds').innerText, email: document.getElementById('hl-email').innerText, saves: document.getElementById('hl-saves').innerText, checks: document.getElementById('hl-checks').innerText, rules: document.getElementById('hl-rules').innerText}));

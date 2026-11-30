@@ -16,6 +16,27 @@ The public prospectuses that feed it are in the Sponsorship-Prospectus repo.
 | `tests/background.js` | Opens the portal every hour, so its background work happens without anyone opening it (see below). |
 | `tools/member360-feed.js` | Makes the read-only list Member 360 reads (see below). Checked by `tests/feed-check.js` (part of the checks). |
 
+## Background problems go on System Health, not on screen (CN-120, November 30, 2026)
+
+Approved by Jonna: no pop-ups, banners or toasts to staff about problems in the background. They now show only on
+System Health, as a Problem or Warning line with what's wrong, since when, and what fixes it (`fix` on each row in
+`hlCheck`). System Health, its menu button and its red count are Jonna's only (`hlIsJonna`: the admin role and
+jcritchley@mismo.org; the practice user stands in for her in `?practice`). Moved:
+
+| Was on screen | Now |
+| --- | --- |
+| The red "saved records weren't found" banner (`missingFile`) | Saved Records, a Problem line (since when the file was missed) |
+| "GitHub's hourly limit was reached, so the portal is pausing its refreshes" (`#rl-line`) | GitHub's Hourly Limit, a Warning line |
+| The Sponsorship Requests list check's "couldn't be checked" and "doesn't match" notes on Inventory | The Sponsorship Requests List line, with the records sent again, the extra slots and Send Again Now (`listSyncDetail`) |
+| The amber "Payments updated" date in the left panel when MISMO Money's file was over 3 days old | MISMO Money Payments (already a line) |
+
+Kept, worded calmly and naming no system: a save that waits out the limit ("Your change is kept here and will save
+shortly, by itself"; only for the person's own save, `RL.saving`), a save that didn't go through ("was not saved
+(it didn't go through) ... please make the change again"), "Some records didn't load. Reload the page" when the
+page just opened didn't load (`loadFailed`), read only, and offline/sign-in. Work to do (held spam applications,
+MISMO Money payments that match no record, emails that need a company) and the reload-for-a-new-version bar are
+not problems and stay.
+
 ## The masthead (CN-053, November 26, 2026)
 
 The masthead is Certification Management's (resources.mismo.org/cms/) to the pixel, so the MISMO logo sits in the
@@ -147,8 +168,8 @@ Asked for by Jonna ("create an activity tab like member 360 and a system health 
   online prospectus, the Registration Desk and the like (`ACT_AUTO`) are left out. Four boxes (Changes Saved,
   Touchpoints, Forwarded Emails, People Active), the band (Last 14 Days, Who Did What, Kind of Work) and the filters
   (search, Who, What, When) work as Member 360's; a company name opens its card.
-- **System Health** (`view-health`, `hlCheck`, `hlPaint`; the menu button `#tab-health` shows for the admin role only,
-  with a red count in `#pip-health`). Rows: MISMO Money Payments (late after 2 days, red after 4), Prospectus
+- **System Health** (`view-health`, `hlCheck`, `hlPaint`; the menu button `#tab-health` shows for Jonna only since
+  CN-120 (`hlIsJonna`), with a red count in `#pip-health`). Rows: MISMO Money Payments (late after 2 days, red after 4), Prospectus
   Applications (`inbox`), Applications Taken In (inbox references with no record and not in `inbox-taken`), the
   mismosponsor@ mailbox, Forwarded Emails Without a Company, the Registration Desk, the Summit HQ agenda and MISMO Media
   (read through the relay with the viewer's sign-in; "Your sign-in can't read it" is not a fault), the price list, the

@@ -10965,6 +10965,9 @@ a series deal is counted once, at its full amount.</div>
           results.push(res);
           saves.push(mailLogo(d, co, m.by).then(function(n){ if(n){ res.logo = n; return db.doc("mailin/" + id).update({logoSaved:n}); } }));
         } else {
+          /* the raw email is cleared below as always, so keep its text until someone picks the company
+             (November 30, 2026: an email picked by hand lost its text) */
+          patch.m.body = String(m.body || "").slice(0, 8000);
           patch.st = "need"; patch.cands = (dc.cands || []).map(function(c){ return {key:c.key, name:c.name}; });
           results.push({id:id, need:true, by:m.by});
         }
@@ -11008,7 +11011,11 @@ a series deal is counted once, at its full amount.</div>
     tdoc.by = whoAmI();
     touches.push(Object.assign({id:tid}, tdoc));
     db.doc("touchpoints/" + tid).set(tdoc);
-    var patch = {st:"logged", co:co.key, coName:co.name, tp:tid, doneAt:new Date().toISOString(), pickedBy:whoAmI()};
+    /* the whole text, the same as an email matched on its own (it waited in m.body) */
+    var body = String(m.body || (d.html ? mailStrip(mailText(d.html)) : "")).slice(0, 8000);
+    db.doc(mailTextFile(m.date) + "/" + tid).set({text:body, subject:tdoc.subject, from:m.from || ""});
+    var mOut = Object.assign({}, d.m || {}); delete mOut.body;
+    var patch = {st:"logged", co:co.key, coName:co.name, tp:tid, doneAt:new Date().toISOString(), pickedBy:whoAmI(), m:mOut};
     Object.assign(d, patch); db.doc("mailin/" + id).update(patch);
     mailLogo(d, co, whoAmI()).then(function(n){ if(n){ db.doc("mailin/" + id).update({logoSaved:n});
       toast(co.name + "\u2019s logo is updated from the email (" + n + "). The website shows it within a few minutes.", "", "Logo Updated"); if(coOpen) paintCompany(); } });

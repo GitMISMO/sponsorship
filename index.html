@@ -1606,9 +1606,10 @@
   /* the close button sits right beside it rather than being pushed away */
   .widebtn + .dclose{margin-left:2px;}
   .drawer.wide{width:min(1320px, calc(100vw - 264px));}
-  .drawer.wide.stagedrawer, .drawer.wide.impdrawer{width:min(1320px, calc(100vw - 264px));}
+  .drawer.wide.stagedrawer, .drawer.wide.impdrawer, .drawer.wide.copanel{width:min(1320px, calc(100vw - 264px));}
+  body:has(.side.mini) .drawer.wide{width:min(1320px, calc(100vw - 88px));}
   @media (max-width:900px){
-    .drawer.wide, .drawer.wide.stagedrawer, .drawer.wide.impdrawer{width:100%;}
+    .drawer.wide, .drawer.wide.stagedrawer, .drawer.wide.impdrawer, .drawer.wide.copanel{width:100%;}
     .widebtn{display:none;}
     .widebtn + .dclose{margin-left:auto;}
   }
@@ -2478,6 +2479,7 @@ a series deal is counted once, at its full amount.</div>
       <div class="dsub" id="imp-sub">The same two exports you give the Financial System. Matched on the Aptify
         order ID, which this portal holds as the invoice number.</div>
     </div>
+<button class="widebtn" type="button" data-wide="1" aria-pressed="false" aria-label="Expand the panel" title="Expand"><svg class="i-max" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-expand"/></svg><svg class="i-min" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-shrink"/></svg></button>
     <button class="dclose" id="imp-close" type="button" aria-label="Close">&times;</button>
   </div>
   <div class="dbody">
@@ -2510,6 +2512,7 @@ a series deal is counted once, at its full amount.</div>
       <div class="dsub">The team's prospects spreadsheet (.xlsx), with its Comments sheet. New companies
         and new comments are added; nothing already in the portal is overwritten.</div>
     </div>
+<button class="widebtn" type="button" data-wide="1" aria-pressed="false" aria-label="Expand the panel" title="Expand"><svg class="i-max" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-expand"/></svg><svg class="i-min" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-shrink"/></svg></button>
     <button class="dclose" id="pimp-close" type="button" aria-label="Close">&times;</button>
   </div>
   <div class="dbody">
@@ -2581,6 +2584,7 @@ a series deal is counted once, at its full amount.</div>
 <aside class="drawer copanel" id="co-panel" aria-hidden="true" aria-label="Company">
   <div class="dhead">
     <div><div class="dsub">Company</div><h3 id="cp-title" class="sr-only">—</h3></div>
+<button class="widebtn" type="button" data-wide="1" aria-pressed="false" aria-label="Expand the panel" title="Expand"><svg class="i-max" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-expand"/></svg><svg class="i-min" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-shrink"/></svg></button>
     <button class="dclose" id="co-close" type="button" aria-label="Close">&times;</button>
   </div>
   <div class="cp-dockbar"><button type="button" class="linkbtn" id="cp-dockback">&larr; Back to the company</button></div>
@@ -8926,7 +8930,8 @@ a series deal is counted once, at its full amount.</div>
   var panelsWide = false;
   try{ panelsWide = localStorage.getItem(WIDE_KEY) === "1"; }catch(e){}
   function paintWide(){
-    ["drawer","stage","lead-drawer","imp"].forEach(function(id){
+    /* every right-hand panel, the company card included (Jonna, November 30, 2026) */
+    ["drawer","stage","lead-drawer","bill-drawer","imp","pimp","co-panel"].forEach(function(id){
       var el = $(id); if(el) el.classList.toggle("wide", panelsWide);
     });
     document.querySelectorAll(".widebtn").forEach(function(b){

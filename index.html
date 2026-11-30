@@ -1404,6 +1404,9 @@
   .cp-js{font-size:12px; color:rgba(255,255,255,.65);}
   .cj-spark{display:flex; align-items:flex-end; gap:3px; height:32px;} .cj-spark i{flex:1; background:rgba(255,255,255,.14); border-radius:2px 2px 0 0;} .cj-spark i.on{background:#b79cff;}
   .cp-actions{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px;}
+  .cp-logowarn{margin:-4px 0 12px; padding:9px 12px; border:1px solid var(--warn, #a2701a); border-left-width:4px; border-radius:6px; background:var(--surface); font-size:13px; color:var(--ink-2); line-height:1.45;}
+  .cp-logowarn b{color:var(--ink);}
+  .fldnote .cp-logowarn{margin:8px 0 0;}
   .cp-tabs{display:flex; gap:20px; border-bottom:1px solid var(--border); overflow-x:auto; scrollbar-width:none;}
   .cp-tab{border:0; background:none; padding:10px 0 11px; border-bottom:3px solid transparent; color:var(--ink-2); font:inherit; font-size:13.5px; cursor:pointer; white-space:nowrap;}
   .cp-tab:hover{color:var(--ink);} .cp-tab[aria-selected="true"]{color:var(--ink); font-weight:600; border-bottom-color:var(--sky);}
@@ -3414,9 +3417,20 @@ a series deal is counted once, at its full amount.</div>
   /* Add a Logo on the company card: kept in the portal (data/logo-co-<key>.json) for a sponsor who
      emailed their logo, or to replace the one they sent */
   var LOGO_ADD_MAX = 4 * 1024 * 1024;
+  /* only logos the website and MyMISMO can show (Jonna, November 30, 2026: AmeriHome's EPS couldn't
+     go on the website); the website's sponsor feed takes PNG, JPG, WebP and SVG */
+  var WEB_LOGO = /^(png|jpe?g|webp|svg)$/i;
+  function logoWebOk(lg){ return !lg || lg.web || WEB_LOGO.test(String(lg.ext || "")); }
+  function logoWarn(lg, how){
+    if(logoWebOk(lg)) return "";
+    return '<div class="cp-logowarn"><b>The website and MyMISMO can\u2019t show this logo</b> (it\u2019s ' + esc(String(lg.ext || "that kind of file").toUpperCase()) +
+      '). ' + esc(how || "Add a PNG, JPG, WebP or SVG with Replace Logo on the company card; ask the sponsor for one if you don\u2019t have it.") + '</div>';
+  }
   function logoStore(key){ return relayName("logo-co-", key); }
   function logoAdd(key, file){
     if(!file || !key || !db || !canWrite) return;
+    var ext = (/\.([a-z0-9]+)$/i.exec(file.name || "") || [])[1] || "";
+    if(!WEB_LOGO.test(ext)){ toast("The website and MyMISMO can only show PNG, JPG, WebP or SVG logos, so " + (file.name || "that file") + " wasn\u2019t saved. Ask the sponsor for one of those, or export one from the file they sent.", "bad", "Not a Web Logo"); return; }
     if(file.size > LOGO_ADD_MAX){ toast("That file is " + Math.round(file.size / 1024 / 1024 * 10) / 10 + " MB. The portal keeps logos up to 4 MB; save a smaller PNG or SVG.", "bad", "Logo Too Big"); return; }
     var rd = new FileReader();
     rd.onload = function(){
@@ -5739,7 +5753,8 @@ a series deal is counted once, at its full amount.</div>
       'the same thing Mark Done on the Pipeline tab does.</div></div>' +
       '<div class="fldnote" style="margin-top:10px;">' +
       (logoFileOf(a) ? logoBtn(logoOf([a]), "app", "btn ghost sm cp-logo", "Download the Logo") + ' ' +
-        '<span style="margin-left:6px;">' + esc(logoFileOf(a)) + ', in Sponsor Logos on the MISMO Summits site.</span>'
+        '<span style="margin-left:6px;">' + esc(logoFileOf(a)) + ', in Sponsor Logos on the MISMO Summits site.</span>' +
+        logoWarn(logoOf((apps || []).filter(function(x){ return companyKey(x.company) === companyKey(a.company); }).concat([a]), companyKey(a.company)))
       : a.prospectusRef ? 'The logo is filed under <b>' + esc(a.prospectusRef) +
         '</b> in the Sponsor Logos library, and the logo request points the team to it.'
         : 'No Prospectus Reference on this record, so the logo request asks the team to get the logo from the sponsor.') +
@@ -12583,8 +12598,8 @@ a series deal is counted once, at its full amount.</div>
       (c.contact && c.contact.email ? '<a class="btn ghost sm" href="mailto:' + esc(c.contact.email) + '">Email ' + esc(c.contact.name || c.contact.email) + '</a>' : '') +
       (cLogo ? logoBtn(cLogo, "co", "btn ghost sm cp-logo") : '') +
       (canWrite ? '<label class="btn ghost sm cp-logo" title="Save a logo file on this company so anyone in the portal can download it">' + (cLogo && !cLogo.web ? "Replace Logo" : "+ Add a Logo") +
-        '<input type="file" id="cp-logofile" accept=".png,.svg,.jpg,.jpeg,.eps,.ai,.pdf,image/*" hidden></label>' : '') +
-      '</div><div id="cp-noteform" hidden></div>';
+        '<input type="file" id="cp-logofile" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" hidden></label>' : '') +
+      '</div>' + logoWarn(cLogo) + '<div id="cp-noteform" hidden></div>';
     var acts = coActivity(c), cons = coContacts(c);
     var tabs = [["overview","Overview",""],["sponsorships","Sponsorships",c.apps.length + c.bills.length],["activity","Activity",acts.length],["contacts","Contacts",cons.length],["money","Money",""]];
     html += '<div class="cp-tabs" role="tablist">' + tabs.map(function(x){

@@ -734,7 +734,11 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     /* a new application is the first thing on Home (Jonna, November 20, 2026) */
     const came = await P(portal, () => { const x = document.querySelector('#home-hero .hm-in'); return x ? x.innerText : ''; });
     expect(/Just Came In/i.test(came) && /To Review/i.test(came) && /applications? waiting for review/.test(came), 'an application waiting for review is not under Just Came In: ' + came.slice(0, 200));
-    expect(/through the prospectus in/.test(came) && /Fabrikam Title/.test(came) && !/New Prospect/i.test(came), 'Just Came In should list this month\'s prospectus sponsors and no prospects: ' + came.slice(0, 300));
+    /* Fabrikam Title's practice application is dated 9 days ago, so on the 1st to the 9th of a month it came in
+       last month and rightly isn't listed (Failure Watcher, November 30, 2026: the check failed on December 1) */
+    const fabThisMonth = await P(portal, () => { const n = new Date(), d = new Date(); d.setDate(d.getDate() - 9); return d.getMonth() === n.getMonth(); });
+    expect(!/New Prospect/i.test(came) && (fabThisMonth ? /through the prospectus in/.test(came) && /Fabrikam Title/.test(came) : !/Fabrikam Title/.test(came)),
+      'Just Came In should list this month\'s prospectus sponsors (and not last month\'s) and no prospects: ' + came.slice(0, 300));
     expect(await P(portal, () => document.querySelector('#home-hero').firstElementChild.classList.contains('hm-in')), 'Just Came In is not at the top of Home');
   });
   /* the Outreach Planner: To Do, the Member 360 way (November 19, 2026) */

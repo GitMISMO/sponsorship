@@ -37,6 +37,17 @@ page just opened didn't load (`loadFailed`), read only, and offline/sign-in. Wor
 MISMO Money payments that match no record, emails that need a company) and the reload-for-a-new-version bar are
 not problems and stay.
 
+## Payments from before the portal kept records (CN-219, December 5, 2026)
+
+Approved by Jonna: the "matches no record here" check (the MISMO Money notice, its See Them list and the export
+import's list, all from `buildPlan`'s `unmatched`) skips a paid order whose payment date (`orderPaidOn`: the first
+payment date, else the order date) is before `recordsStart()`, the earliest `dateSubmitted` (or created date) of any
+record in data/applications.json, archived ones included. It is worked out from the records each time, never typed in
+(Jul 10, 2026, AN00004, when this was made). Such an order came in before the portal kept records and can never have one
+to match (Xpanse 6189865, Dec 18, 2025). The notice, the list and System Health's MISMO Money Payments line say
+"Payments before <date> aren't checked". Matching, recording payments on records, the Member 360 list and MISMO
+Money's file are unchanged. A rule check on System Health covers it.
+
 ## The masthead (CN-053, November 26, 2026)
 
 The masthead is Certification Management's (resources.mismo.org/cms/) to the pixel, so the MISMO logo sits in the

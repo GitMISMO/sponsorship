@@ -2282,7 +2282,7 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
             <li>where Aptify bills a different company name (Innovis for Factual Data, for example), it is filled in as <b>Also Invoiced As</b>.</li>
           </ul>
           <p>A notice at the top of the portal lists what was recorded. Jonna, Amy and Kelly get the usual Payment Made email for each record marked Paid, and each record&rsquo;s history says it came from MISMO Money.</p>
-          <p>Sponsorship payments that match no record here get their own notice. Click <b>See Them</b> to look. It usually means an order ID is missing from a record, or a sponsor was billed under another company name. An order is left off the notice when a record for the same company and the same summit or series is already Paid.</p>
+          <p>Sponsorship payments that match no record here get their own notice. Click <b>See Them</b> to look. It usually means an order ID is missing from a record, or a sponsor was billed under another company name. An order is left off the notice when a record for the same company and the same summit or series is already Paid. Payments made before the portal&rsquo;s first record (the earliest submitted or created date of any application, archived ones included, worked out from the records each time) aren&rsquo;t checked: they came in before the portal kept records, so they can never have one to match. The notice, the list under See Them and System Health&rsquo;s MISMO Money Payments line say the date. They are still in MISMO Money&rsquo;s file, and nothing else about them changes.</p>
           <p>The foot of the left panel shows <b>Payments updated</b> with the date and time MISMO Money last sent payment information. Point at it to see the latest payment date it covers. It turns amber if it&rsquo;s more than three days old, since MISMO Money normally updates every weekday morning.</p>
           <p><b>It never marks anything unpaid.</b> A payment missing from MISMO Money is not evidence that it wasn&rsquo;t paid.</p>
         </div>
@@ -6975,6 +6975,35 @@ a series deal is counted once, at its full amount.</div>
     });
   }
 
+  /* The unmatched-payment check starts when the portal's records do (CN-219, Jonna, Dec 5, 2026). The cutoff is
+     the earliest created or submitted date of any record in data/applications.json, archived ones included, worked
+     out from the records each time (never typed in). A paid order whose payment date (its first payment date, else
+     its order date) is before it came in before the portal kept records, so it can never have a record to match
+     (Xpanse 6189865, Dec 18, 2025). Only the "matches no record here" list skips it: matching, recording payments,
+     the Member 360 list and everything else that reads MISMO Money's file are unchanged. */
+  var REC_DATE_FIELDS = ["dateSubmitted", "submittedAt", "submittedDate", "createdAt", "createdDate", "created"];
+  function recordsStart(){
+    var first = "";
+    apps.forEach(function(a){
+      REC_DATE_FIELDS.forEach(function(k){
+        var d = String(a && a[k] || "").slice(0, 10);
+        if(/^\d{4}-\d{2}-\d{2}$/.test(d) && (!first || d < first)) first = d;
+      });
+    });
+    return first;
+  }
+  function orderPaidOn(g){
+    var d = g.firstDate || (g.dates || []).slice().sort()[0] || g.orderDate || "";
+    return String(d).slice(0, 10);
+  }
+  function beforeRecords(g, cutoff){
+    var d = orderPaidOn(g);
+    return !!(cutoff && d && d < cutoff);
+  }
+  function cutoffLine(cutoff){
+    return cutoff ? "Payments before " + fmtDate(cutoff) + " aren\u2019t checked: they came in before the portal kept records." : "";
+  }
+
   /* Work out what the files would change, without changing anything. byOrder is the
      per-order groups: from the dropped exports (groupOrders) or from MISMO Money's file
      (moneyGroups, October 23, 2026). */
@@ -6989,12 +7018,15 @@ a series deal is counted once, at its full amount.</div>
       if(inv && !byInvoice[inv]) byInvoice[inv] = a;
     });
 
-    var changes = [], notes = [], unmatched = [], matched = 0, usedPaid = {};
+    var changes = [], notes = [], unmatched = [], matched = 0, usedPaid = {}, cutoff = recordsStart(), older = 0;
 
     Object.keys(byOrder).sort().forEach(function(oid){
       var g = byOrder[oid], a = byInvoice[oid];
       if(!a){
-        if(looksLikeSponsorship(g) && !paidRecordFor(g, usedPaid)) unmatched.push(g);
+        if(looksLikeSponsorship(g) && !paidRecordFor(g, usedPaid)){
+          if(beforeRecords(g, cutoff)) older++;   // before the portal kept records (CN-219)
+          else unmatched.push(g);
+        }
         return;
       }
       matched++;
@@ -7061,7 +7093,7 @@ a series deal is counted once, at its full amount.</div>
     });
 
     return {changes:changes, notes:notes, unmatched:unmatched, matched:matched,
-            orders:Object.keys(byOrder).length};
+            orders:Object.keys(byOrder).length, cutoff:cutoff, older:older};
   }
 
   /* ---- MISMO Money (October 23, 2026) ----
@@ -7158,7 +7190,8 @@ a series deal is counted once, at its full amount.</div>
             '<td class="r num">' + esc(money(g.net)) + '</td>' +
             '<td class="hide-sm">' + esc(g.lastDate ? fmtDate(g.lastDate) : "—") + '</td>' +
             '<td class="hide-sm" style="font-size:12px;">' + esc(g.productList.join("; ")) + '</td></tr>';
-        }).join("") + '</tbody></table></div>';
+        }).join("") + '</tbody></table></div>' +
+        (p.cutoff ? '<p class="psub" style="margin-top:8px;">' + esc(cutoffLine(p.cutoff)) + '</p>' : '');
     }
 
     if(p.notes.length){
@@ -10374,6 +10407,7 @@ a series deal is counted once, at its full amount.</div>
     b.innerHTML = "<b>MISMO Money has " + un.length + " sponsorship payment" + (un.length === 1 ? "" : "s") +
       " that match" + (un.length === 1 ? "es" : "") + " no record here.</b> Usually an order number missing from a record, " +
       "or a sponsor billed under another company name." +
+      (p.cutoff ? '<div style="margin-top:6px;font-size:12.5px;">' + esc(cutoffLine(p.cutoff)) + '</div>' : '') +
       '<div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;">' +
       '<button class="btn sm" type="button" id="money-review">See Them</button>' +
       '<button class="btn ghost sm" type="button" id="money-later">Not Now</button></div>';
@@ -13378,7 +13412,9 @@ a series deal is counted once, at its full amount.</div>
         else if(f.info){ lv = "info"; note = ""; }
         else if(!at && f.waiting){ lv = "info"; note = f.waiting; }
         else { var a = hlAge(at); lv = !at ? "bad" : a > f.bad ? "bad" : a > f.late ? "warn" : "ok"; note = !at ? "Couldn't be read" : lv === "bad" ? "Hasn't updated in " + Math.floor(a) + " days" : lv === "warn" ? "Running late" : "On time";  rep = lv === "bad" && at ? "Hasn't updated in more than " + f.bad + " days" : ""; }
-        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:f.what, when:at, every:f.every, level:lv, note:note, repNote:rep, feed:true,
+        /* CN-219: the unmatched-payment check's cutoff, under MISMO Money Payments */
+        var what = f.what; if(f.key === "money" && appsLoaded && recordsStart()) what += ". " + cutoffLine(recordsStart()).replace(/\.$/, "");
+        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:what, when:at, every:f.every, level:lv, note:note, repNote:rep, feed:true,
           fix:r.no ? "Usually clears on the next check; if it stays, the file may have moved or the relay may be down" : f.fix || ""});
       });
       /* applications the intake flow saved that nobody's portal has taken in yet */
@@ -13467,6 +13503,7 @@ a series deal is counted once, at its full amount.</div>
       R.push({name:name, ok:!err && JSON.stringify(got) === JSON.stringify(want), got:err ? "error: " + err : JSON.stringify(got), want:JSON.stringify(want)}); };
     var yr = today().getFullYear() + 1;
     ck("A company's name matches with or without Inc., LLC or The", function(){ return [companyKey("The Northwind Lending, Inc."), companyKey("Northwind Lending LLC")]; }, [companyKey("Northwind Lending"), companyKey("Northwind Lending")]);
+    ck("A paid order from before the portal's first record isn't checked for a record (CN-219)", function(){ return [beforeRecords({firstDate:"2025-12-18"}, "2026-07-10"), beforeRecords({firstDate:"2026-07-10"}, "2026-07-10"), beforeRecords({dates:[], orderDate:"2026-01-02"}, "2026-07-10"), beforeRecords({firstDate:"2025-12-18"}, "")]; }, [true, false, true, false]);
     ck("A " + yr + " Series counts a third at each of the three summits", function(){ var s = sharesOf({event:yr + " Series"}); return [s.length, Math.round(s.reduce(function(n, x){ return n + x.share; }, 0) * 1000) / 1000]; }, [3, 1]);
     ck("One summit counts in full at that summit", function(){ var s = sharesOf({event:"Spring " + yr}); return s.map(function(x){ return [x.summit, x.share]; }); }, [["Spring " + yr, 1]]);
     ck("An old prospect stage (New Lead) reads as Lead", function(){ return leadStage({status:"New Lead"}); }, "Lead");

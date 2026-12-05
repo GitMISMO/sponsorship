@@ -157,7 +157,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
         const cp = document.getElementById('co-panel'); if (!cp || !cp.classList.contains('on')) return;
         let el = null; try { el = document.querySelector(sel); } catch (e) { return; }
         if (!el || el.closest('#co-panel, .drawer.on, #toast, .stagedrawer, .impdrawer')) return;
-        ['d-close', 'bd-close', 'ld-close'].forEach(id => { const d = document.getElementById(id); const dr = d && d.closest('.drawer'); if (dr && dr.classList.contains('on')) d.click(); });
+        ['d-close', 'bd-close', 'ld-close'].forEach(id => { const d = document.getElementById(id); const dr = d && d.closest('.drawer'); if (dr && dr.classList.contains('on')) { d.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
         const c = document.getElementById('co-close'); if (c && cp.classList.contains('on')) c.click();
       }, sel).catch(() => {});
       return click0(sel, opts);
@@ -167,7 +167,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
      (Nov 18, 2026): its Pipeline row (All, every type) opens its company, and the company's
      own row for it opens the record itself */
   const openRec = async id => {
-    await P(portal, () => { ['d-close','ld-close','bd-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','ld-close','bd-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="flow"]'); await portal.waitForTimeout(200);
     await portal.click('[data-fgroup="all"]');
     await portal.selectOption('#flow-owner', ''); await portal.fill('#flow-q', ''); await portal.waitForTimeout(150);
@@ -257,7 +257,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const sig = await pop.evaluate(() => (document.querySelector('.sig') || {}).innerText || '');
     expect(/Signature/i.test(sig) && /Gray Test/.test(sig) && /VP Marketing/.test(sig), 'the signed copy has no signature block at the end: "' + sig.slice(0, 120) + '"');
     await pop.close();
-    await portal.click('#d-cancel').catch(() => {});
+    await portal.click('#d-cancel').catch(() => {}); await P(portal, () => { const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
     await portal.click('#d-close').catch(() => {});
     await portal.waitForTimeout(300);
   });
@@ -275,7 +275,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.waitForTimeout(400);
     const warn = await P(portal, () => (document.querySelector('#drawer .dnote.warn') || {}).textContent || '');
     expect(/Check the price before approving/.test(warn) && /\$5\b/.test(warn), 'the record does not warn about the price: "' + warn + '"');
-    await portal.click('#d-cancel').catch(() => {});
+    await portal.click('#d-cancel').catch(() => {}); await P(portal, () => { const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
     await portal.click('#d-close').catch(() => {});
     await portal.waitForTimeout(300);
   });
@@ -337,7 +337,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
 
   await check('the Sponsorship Requests list is checked against the records and put right', async () => {
     if (!HAVE_PROS) return;   // it reads the Availability flow's address from the prospectus
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await portal.waitForTimeout(300);
     await portal.click('.tab[data-view="stock"]');
     await portal.waitForFunction(() => !/Checking the Sponsorship Requests list/.test(document.getElementById('stock-body').textContent), null, { timeout: 25000 }).catch(() => {});
@@ -349,7 +349,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
       list.push({ reference: 'MS27-STRAY', program: 'Fall Summit', tier: 'Silver', opportunity: 'Banner Sponsor', day: null, status: 'Approved', lines: null });
     }));
     await portal.reload(); await portal.waitForTimeout(13000);
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await portal.click('.tab[data-view="stock"]');
     await portal.waitForFunction(() => !/Checking the Sponsorship Requests list/.test(document.getElementById('stock-body').textContent), null, { timeout: 25000 }).catch(() => {});
     await portal.waitForTimeout(2000);
@@ -369,7 +369,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const month = 'log-' + new Date().toISOString().slice(0, 7);
     /* someone else's entry saved a moment ago must survive this screen's next one */
     await P(portal, () => window.__practice.write('log', d => { d.entries.unshift({ at: new Date().toISOString(), appNo: 'AN90001', what: 'note from another screen', who: 'Someone Else' }); }));
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await openRec('app-t-spring');
     await portal.waitForTimeout(400);
     await portal.click('#drawer button:has-text("Pending")').catch(() => {});
@@ -383,18 +383,18 @@ const appBy = async (page, test) => (await apps(page)).find(test);
       'this month\'s history file is missing or short (' + (mf && mf.entries ? mf.entries.length : 'none') + ')');
     const old = await P(portal, () => window.__practice.file('log-' + new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 7)));
     expect(old && old.entries.some(e => e.appNo === 'AN90001'), 'last month\'s entries were not swept into their month\'s file');
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await openRec('app-t-paid');
     await portal.waitForTimeout(400);
     await portal.click('#x-fullhist');
     await portal.waitForTimeout(1500);
     const hist = await P(portal, () => document.getElementById('x-hist').textContent);
     expect(/marked Paid from MISMO Money/.test(hist) && /note from another screen/.test(hist) && /monthly history files/.test(hist), 'the full history does not show: "' + hist.slice(0, 200) + '"');
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
   });
 
   await check('every approved sponsor has a benefits checklist with owners and due dates', async () => {
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await portal.click('.tab[data-view="benefits"]');
     await portal.waitForTimeout(500);
     await portal.selectOption('#ben-summit', 'Winter 2027');
@@ -457,7 +457,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.waitForTimeout(1500);
     const hl = Object.entries(((await fileOf('health')) || {docs: {}}).docs || {}).filter(([k, v]) => k !== 'main' && v && v.msg);
     expect(hl.some(([k, v]) => /applications/.test(v.msg)), 'the failed save is not kept for System Health: ' + JSON.stringify(hl).slice(0, 200));
-    await P(portal, () => document.getElementById('d-close').click());
+    await P(portal, () => { document.getElementById('d-close').click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
   });
   /* GitHub's hourly limit (CN-117, November 29, 2026): a save that meets it is kept and sent after */
   await check('a save that hits GitHub\'s hourly limit (429) is kept on screen and saved after the pause', async () => {
@@ -489,7 +489,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(rl && rl.level === 'warn' && rl.fix, 'GitHub\'s hourly limit is not a Warning line on System Health: ' + JSON.stringify(rl));
     tst = await P(portal, () => document.getElementById('toast').innerText);
     expect(!/NOT saved/i.test(tst), 'the change was reported as not saved: ' + tst.slice(0, 200));
-    await P(portal, () => document.getElementById('d-close').click());
+    await P(portal, () => { document.getElementById('d-close').click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
   });
   await check('the portal does not re-read its files every 20 seconds (CN-117)', async () => {
     const g0 = await P(portal, () => window.__practice.gets());
@@ -503,11 +503,11 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(!/setInterval\(load(Desk|Media)Feed/.test(src), 'another system\'s feed is re-read on its own timer again (it must skip hidden tabs and the pause)');
   });
   const toTodo = async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="todo"]'); await portal.waitForTimeout(300);
   };
   const toFlow = async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="flow"]'); await portal.waitForTimeout(300);
   };
   await check('the Pipeline lists every kind of sponsorship, from lead to paid', async () => {
@@ -592,7 +592,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const l = (await fileOf('leads')).docs['lead-t-1'];
     expect(l.status === 'Meeting Scheduled', 'the stage was not saved: ' + l.status);
     expect((l.history || []).some(h => /Contacted → Meeting Scheduled/.test(h.text)), 'the stage change is not in its notes');
-    await P(portal, () => { const c = document.getElementById('co-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('co-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
   });
   await check('the AI Webinar Series moved into Other Sponsorships, keeping its split', async () => {
     const o = (await fileOf('others')).docs['wb-t-1'], w = (await fileOf('webinars')).docs['wb-t-1'];
@@ -616,13 +616,13 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.selectOption('#flow-newkind', 'other:bootcamp-test'); await portal.waitForTimeout(400);
     const sel = await P(portal, () => document.getElementById('bx-otype').value);
     expect(sel === 'bootcamp-test', 'a new sponsorship does not start as the type being looked at: ' + sel);
-    await P(portal, () => document.getElementById('bd-close').click());
+    await P(portal, () => { document.getElementById('bd-close').click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
     await toFlow();
     const btns = await P(portal, () => document.getElementById('flow-newkind').innerText + ' | ' + document.getElementById('flow-types').innerText);
     expect(/Bootcamp Test/.test(btns) && /Other/.test(btns), 'the new type is not offered on the Pipeline: ' + btns);
   });
   await check('Publish on MyMISMO boxes on the Prospectuses tab save to the settings', async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="prospectus"]'); await portal.waitForTimeout(300);
     const boxes = await P(portal, () => [...document.querySelectorAll('#view-prospectus [data-mymismo]')].map(b => b.getAttribute('data-mymismo') + '=' + b.checked).join(','));
     expect(boxes === 'series-winter=true,spring=false,fall=false,spring-fall=false', 'the boxes should start with only Series + Winter on: ' + boxes);
@@ -719,7 +719,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await openRec('app-t-paid'); await portal.waitForTimeout(500);
     const dr = await P(portal, () => document.getElementById('drawer').innerText);
     expect(/Badge artwork/.test(dr), 'the sponsor\'s record does not show its emails');
-    await P(portal, () => document.getElementById('d-close').click());
+    await P(portal, () => { document.getElementById('d-close').click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
   });
 
   /* a record from the 2026 season sheet has no submitted date, and saving it doesn't give it today's
@@ -736,7 +736,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const a = (await fileOf('applications')).docs['app-t-custom'];
     expect(a.statusNotes === 'Saved in the date check', 'the record was not saved');
     expect(!a.dateSubmitted, 'saving an older record stamped it submitted ' + a.dateSubmitted);
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await P(portal, w => window.__practice.write('applications', d => { d.docs['app-t-custom'].dateSubmitted = w; }), was);
     await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
   });
@@ -766,7 +766,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     a = (await fileOf('applications')).docs['app-t-custom'];
     expect(a.status === 'Declined', 'Decline It did not decline it: ' + a.status);
     expect(/^Before\nDeclined .* by .*: They chose not to sponsor this year$/.test(a.statusNotes || ''), 'the reason is not in the status notes: ' + JSON.stringify(a.statusNotes));
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await P(portal, w => window.__practice.write('applications', d => { d.docs['app-t-custom'] = w; }), snap);
     await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
   });
@@ -793,9 +793,61 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.waitForTimeout(4200);
     await portal.dblclick('#drawer [data-delapp="app-t-custom"]'); await portal.waitForTimeout(1500);
     expect(!!(await fileOf('applications')).docs['app-t-custom'], 'a double click on Delete Application deleted the record');
-    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await P(portal, w => window.__practice.write('applications', d => { d.docs['app-t-custom'] = w; }), snap);
     await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
+  });
+
+  /* you can tell it saved, and closing with changes not saved asks (Jonna, December 5, 2026) */
+  await check('Save shows Saved; closing with changes not saved asks Save, Discard or Keep Editing', async () => {
+    const dlgOpen = () => P(portal, () => { const d = document.getElementById('uns-dlg'); return !!(d && d.open); });
+    const notes = async () => (await fileOf('applications')).docs['app-t-spring'].statusNotes || '';
+    const closeRec = async () => { if (await portal.isVisible('#d-close')) await portal.click('#d-close'); else await portal.click('#cp-dockback'); };
+    await openRec('app-t-spring'); await portal.waitForTimeout(500);
+    await portal.fill('#x-statusNotes', 'Typed, not saved'); await portal.waitForTimeout(200);
+    const flag = await P(portal, () => ({ msg: document.getElementById('d-msg').textContent, ring: document.getElementById('d-save').classList.contains('unsaved') }));
+    expect(/Unsaved changes/.test(flag.msg) && flag.ring, 'a change does not show as unsaved: ' + JSON.stringify(flag));
+    /* closing it (inside its company, that's Back to the company) asks; Keep Editing keeps what was typed */
+    await closeRec(); await portal.waitForTimeout(300);
+    expect(await dlgOpen(), 'closing with a change not saved did not ask');
+    const what = await P(portal, () => document.getElementById('uns-what').textContent);
+    expect(/Status Notes/.test(what) && /Fabrikam Title/.test(what), 'the pop-up does not say what changed: ' + what);
+    await P(portal, () => document.getElementById('uns-keep').click()); await portal.waitForTimeout(300);
+    expect(!(await dlgOpen()) && await P(portal, () => document.getElementById('drawer').classList.contains('on')) && (await portal.inputValue('#x-statusNotes')) === 'Typed, not saved', 'Keep Editing lost the panel or what was typed');
+    /* Escape asks too; Discard closes without saving */
+    await portal.keyboard.press('Escape'); await portal.waitForTimeout(300);
+    expect(await dlgOpen(), 'Escape with a change not saved did not ask');
+    await P(portal, () => document.getElementById('uns-discard').click()); await portal.waitForTimeout(800);
+    expect(!(await P(portal, () => document.getElementById('drawer').classList.contains('on'))), 'Discard Changes did not close the panel');
+    expect(!/Typed, not saved/.test(await notes()), 'Discard Changes saved the change');
+    /* Cancel asks; Save Changes saves and closes, and the record doesn't open itself again */
+    await openRec('app-t-spring'); await portal.waitForTimeout(500);
+    await portal.fill('#x-statusNotes', 'Saved from the pop-up');
+    await portal.click('#d-cancel'); await portal.waitForTimeout(300);
+    await P(portal, () => document.getElementById('uns-save').click()); await portal.waitForTimeout(3000);
+    expect((await notes()) === 'Saved from the pop-up', 'Save Changes did not save: ' + JSON.stringify(await notes()));
+    expect(!(await P(portal, () => document.getElementById('drawer').classList.contains('on'))), 'Save Changes left the panel open or opened it again');
+    /* Save itself: Saving..., then a green Saved, and the time stays */
+    await openRec('app-t-spring'); await portal.waitForTimeout(500);
+    await portal.fill('#x-statusNotes', 'Saved with Save');
+    await portal.click('#d-save'); await portal.waitForTimeout(900);
+    const st = await P(portal, () => ({ btn: document.getElementById('d-save').textContent, green: document.getElementById('d-save').classList.contains('saved'), msg: document.getElementById('d-msg').textContent }));
+    expect(/Saved/.test(st.btn) && st.green && /Saved at/.test(st.msg), 'Save does not show that it saved: ' + JSON.stringify(st));
+    await portal.waitForTimeout(2800);
+    const st2 = await P(portal, () => ({ btn: document.getElementById('d-save').textContent, msg: document.getElementById('d-msg').textContent }));
+    expect(st2.btn === 'Save' && /Saved at/.test(st2.msg), 'after a save the button or the saved time is wrong: ' + JSON.stringify(st2));
+    /* nothing changed: closing doesn't ask */
+    await closeRec(); await portal.waitForTimeout(400);
+    expect(!(await dlgOpen()) && !(await P(portal, () => document.getElementById('drawer').classList.contains('on'))), 'closing with nothing changed asked or stayed open');
+    /* a prospect asks the same way for a note typed and not saved */
+    await openRec('lead-t-1'); await portal.waitForTimeout(500);
+    if (await portal.isVisible('#y-newnote')) {
+      await portal.fill('#y-newnote', 'A note not saved');
+      await portal.keyboard.press('Escape'); await portal.waitForTimeout(300);
+      expect(await dlgOpen(), 'a prospect with a note not saved did not ask');
+      await P(portal, () => document.getElementById('uns-discard').click()); await portal.waitForTimeout(500);
+    }
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
   });
 
   /* a queued email the flow missed is nudged, so it goes out by itself (December 5, 2026: Sagent's list update) */
@@ -818,14 +870,14 @@ const appBy = async (page, test) => (await apps(page)).find(test);
   /* ---- companies, like Member 360 (November 18, 2026) ---- */
   /* Sponsors and Prospects, the Member 360 way (November 19, 2026) */
   const toCos = async (life) => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="spm"]'); await portal.waitForTimeout(300);
     await portal.click('#spm-life [data-spmlife="' + (life === undefined ? 'Sponsor' : life) + '"]'); await portal.waitForTimeout(200);
     await P(portal, () => { const o = document.getElementById('spm-owes'); if (o && o.classList.contains('on')) o.click(); });
     await portal.selectOption('#spm-what', ''); await portal.selectOption('#spm-stage', ''); await portal.selectOption('#spm-owner', ''); await portal.waitForTimeout(150);
   };
   await check('Home shows the day and the season at a glance', async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="home"]'); await portal.waitForTimeout(300);
     const t = await P(portal, () => document.getElementById('view-home').innerText);
     expect(/Good (morning|afternoon|evening)/.test(t) && !/On Your Plate/i.test(t) && /Sales Pipeline/i.test(t) && !/Team Activity/i.test(t), 'Home is missing its parts, or still has Team Activity or On Your Plate');
@@ -928,11 +980,11 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await openRec('app-ms27-t0008'); await portal.waitForTimeout(400);
     const [dl3] = await Promise.all([portal.waitForEvent('download', { timeout: 8000 }), portal.click('#drawer [data-logodl="app"]')]);
     expect(/Relecloud/.test(dl3.suggestedFilename()), 'the application record has no logo download: ' + dl3.suggestedFilename());
-    await P(portal, () => document.getElementById('d-close').click());
+    await P(portal, () => { document.getElementById('d-close').click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
     await P(portal, () => { const q = document.querySelector('#spm-q'); q.value = ''; q.dispatchEvent(new Event('input', {bubbles: true})); });
   });
   await check('a company whose only logo is one the website can\'t show says so, on the card and the record', async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="spm"]'); await portal.waitForTimeout(300);
     await P(portal, () => { const q = document.querySelector('#spm-q'); q.value = 'Tailspin'; q.dispatchEvent(new Event('input', {bubbles: true})); });
     await portal.waitForTimeout(250);
@@ -943,12 +995,12 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await openRec('app-t-new'); await portal.waitForTimeout(400);
     const w2 = await P(portal, () => { const e = document.querySelector('#drawer .cp-logowarn'); return e ? e.innerText : ''; });
     expect(/can.t show this logo/.test(w2), 'no warning on the record for an EPS logo');
-    await P(portal, () => document.getElementById('d-close').click());
+    await P(portal, () => { document.getElementById('d-close').click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); });
     await P(portal, () => { const q = document.querySelector('#spm-q'); q.value = ''; q.dispatchEvent(new Event('input', {bubbles: true})); });
   });
   /* November 21, 2026: every record opens in its company's card; new sponsors by any period; prospects by summit */
   await check('a sponsorship opens inside its company card, and Back returns to the card', async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="pipeline"]'); await portal.waitForTimeout(300);
     await portal.click('#view-pipeline tr[data-open="app-t-paid"]'); await portal.waitForTimeout(600);
     const st = await P(portal, () => ({dock: document.getElementById('co-panel').classList.contains('docking'), inCard: document.getElementById('drawer').parentNode.id, back: document.getElementById('cp-dockback').textContent}));
@@ -1071,7 +1123,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.click('#spm-newp [data-npk=""]'); await portal.click('#spm-newp [data-npp="this"]');
   });
   await check('New Prospects on the Pipeline lists the prospects added in a period', async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="flow"]'); await portal.waitForTimeout(300);
     expect(await P(portal, () => !!document.querySelector('#view-flow #pl-newp') && !!document.querySelector('#view-flow #flow-band')), 'New Prospects and the prospects band are not on the Pipeline');
     await portal.click('#pl-newp [data-npk=""]'); await portal.waitForTimeout(200);
@@ -1090,7 +1142,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.click('#pl-newp [data-npk=""]'); await portal.click('#pl-newp [data-npp="this"]');
   });
   await check('prospects can be narrowed to a summit, and a summit prospect says which summit', async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="flow"]'); await portal.waitForTimeout(300);
     await portal.click('[data-ftype="summit"]'); await portal.click('[data-fgroup="prospects"]'); await portal.waitForTimeout(250);
     if (await P(portal, () => document.getElementById('flow-mine').classList.contains('on'))) await portal.click('#flow-mine');
@@ -1103,7 +1155,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const opt = await P(portal, s => [...document.querySelector(s).options].map(o => o.value).find(v => /Spring/.test(v)), cpick);
     await portal.selectOption(cpick, opt); await portal.waitForTimeout(1200);
     expect(((await fileOf('leads')).docs['lead-t-1'] || {}).summit === opt, 'the summit was not saved on the prospect');
-    await P(portal, () => { ['ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="flow"]'); await portal.waitForTimeout(300);
     const listed = await P(portal, () => (document.querySelector('#flow-body tr[data-fid="lead-t-1"]') || {}).innerText || '');
     expect(listed.indexOf(opt.replace(/ Summit$/, '')) >= 0, 'the list does not show the summit set on the card: ' + listed);
@@ -1156,7 +1208,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const dr = await P(portal, () => document.getElementById('drawer').innerText);
     expect(/posted on LinkedIn[^)]*MISMO Media/.test(dr), 'the LinkedIn post MISMO Media recorded is not ticked on Northwind: ' + (dr.match(/LinkedIn[^\n]*\n[^\n]*\n[^\n]*/) || [''])[0]);
     expect(/invited to Mic.d Up[^)]*MISMO Media/.test(dr), 'the Mic\'d Up invitation MISMO Media recorded is not ticked');
-    await P(portal, () => { ['d-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c) c.click(); }); });
+    await P(portal, () => { ['d-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
   });
   await check('searching a company opens its company card, once per company, even by its contact', async () => {
     const find = async (q) => {
@@ -1215,7 +1267,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
   });
 
   await check('Home\'s Forwarded Emails tile lists only the emails that still need a company, and opens them', async () => {
-    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['d-close','bd-close','ld-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     await portal.click('.tab[data-view="home"]'); await portal.waitForTimeout(400);
     const tile = await P(portal, () => (document.querySelector('#home-grid .hm-fwd') || {}).innerText || '');
     const need = await P(portal, () => Object.values(window.__practice.file('mailin').docs).filter(d => d.st === 'need').length);
@@ -1297,7 +1349,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(await P(portal, () => [...document.querySelectorAll('#bill-drawer label')].some(l => /Billing Contact Email/i.test(l.textContent))), 'there is no Billing Contact Email on the record');
     await portal.click('#bill-drawer [data-wgchase="off"]'); await portal.waitForTimeout(1200);
     expect(((((await fileOf('workgroups')).docs || {})['wg-t-late']) || {}).chaseOn === false, 'Stop Follow-Ups was not saved');
-    await P(portal, () => { ['bd-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) c.click(); }); });
+    await P(portal, () => { ['bd-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });
     const after = Object.keys(((await fileOf('outbox')) || {docs: {}}).docs || {}).filter(id => /^bpd-/.test(id));
     expect(after.length === 1, 'a second reminder went out before 10 business days: ' + after.join(', '));
   });

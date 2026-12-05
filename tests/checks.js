@@ -741,6 +741,36 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
   });
 
+  /* Declined asks first and needs a reason (Jonna, December 5, 2026: Sagent was declined by a second click
+     three seconds after it was approved, with Bernie's invoice request already out) */
+  await check('Declined asks are you sure, needs a reason, and a repeat click keeps the record', async () => {
+    const snap = JSON.parse(JSON.stringify((await fileOf('applications')).docs['app-t-custom']));
+    await P(portal, () => window.__practice.write('applications', d => {
+      const a = d.docs['app-t-custom']; a.status = 'Approved'; a.invoiceRequestSentAt = new Date().toISOString(); a.statusNotes = 'Before';
+    }));
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
+    await openRec('app-t-custom'); await portal.waitForTimeout(400);
+    await portal.click('#drawer [data-setstatus="Declined"]'); await portal.waitForTimeout(300);
+    await portal.click('#drawer [data-setstatus="Declined"]'); await portal.waitForTimeout(800);   // the repeat click
+    let a = (await fileOf('applications')).docs['app-t-custom'];
+    expect(a.status === 'Approved', 'one or two clicks on Declined declined it: ' + a.status);
+    const box = await P(portal, () => { const b = document.getElementById('st-ask'); return b ? { text: b.innerText, off: b.querySelector('[data-ask-go]').disabled } : null; });
+    expect(box && /Decline Woodgrove Title\?/.test(box.text), 'Declined did not ask: ' + JSON.stringify(box));
+    expect(box && /Bernie already has the invoice request/.test(box.text), 'the box does not say Bernie already has the invoice request');
+    expect(box && box.off, 'Decline It works before a reason is given');
+    await portal.click('#st-ask [data-ask-keep]'); await portal.waitForTimeout(300);
+    expect(!(await portal.isVisible('#st-ask')), 'Keep It did not close the box');
+    await portal.click('#drawer [data-setstatus="Declined"]'); await portal.waitForTimeout(300);
+    await portal.fill('#st-ask-why', 'They chose not to sponsor this year');
+    await portal.click('#st-ask [data-ask-go]'); await portal.waitForTimeout(2200);
+    a = (await fileOf('applications')).docs['app-t-custom'];
+    expect(a.status === 'Declined', 'Decline It did not decline it: ' + a.status);
+    expect(/^Before\nDeclined .* by .*: They chose not to sponsor this year$/.test(a.statusNotes || ''), 'the reason is not in the status notes: ' + JSON.stringify(a.statusNotes));
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, w => window.__practice.write('applications', d => { d.docs['app-t-custom'] = w; }), snap);
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
+  });
+
   /* ---- companies, like Member 360 (November 18, 2026) ---- */
   /* Sponsors and Prospects, the Member 360 way (November 19, 2026) */
   const toCos = async (life) => {

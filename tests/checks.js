@@ -771,6 +771,50 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
   });
 
+  /* the other one-click changes that can't easily be undone (December 5, 2026, the full check after Sagent) */
+  await check('Written Off asks first, In Kind and Delete take a real second click, not a double click', async () => {
+    const snap = JSON.parse(JSON.stringify((await fileOf('applications')).docs['app-t-custom']));
+    await P(portal, () => window.__practice.write('applications', d => {
+      const a = d.docs['app-t-custom']; a.status = 'Pending Payment'; a.invoiceNumber = '990777'; a.amountDue = 30000; a.inKind = '';
+    }));
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
+    await openRec('app-t-custom'); await portal.waitForTimeout(400);
+    await portal.click('#drawer [data-setstatus="Written Off"]'); await portal.waitForTimeout(800);
+    let a = (await fileOf('applications')).docs['app-t-custom'];
+    expect(a.status === 'Pending Payment', 'one click on Written Off wrote it off');
+    const box = await P(portal, () => { const b = document.getElementById('st-ask'); return b ? b.innerText : ''; });
+    expect(/Write Off Woodgrove Title\?/.test(box) && /never paid/.test(box), 'Written Off did not ask: ' + box.slice(0, 160));
+    await portal.click('#st-ask [data-ask-keep]'); await portal.waitForTimeout(200);
+    /* a double click on In Kind (which clears the money) does nothing */
+    await portal.dblclick('#drawer [data-setkind="In Kind"]'); await portal.waitForTimeout(1500);
+    a = (await fileOf('applications')).docs['app-t-custom'];
+    expect(!a.inKind && Number(a.amountDue) === 30000 && a.invoiceNumber === '990777', 'a double click on In Kind cleared the money: ' + JSON.stringify({inKind: a.inKind, due: a.amountDue, inv: a.invoiceNumber}));
+    /* a double click on Delete Application does nothing either */
+    await portal.waitForTimeout(4200);
+    await portal.dblclick('#drawer [data-delapp="app-t-custom"]'); await portal.waitForTimeout(1500);
+    expect(!!(await fileOf('applications')).docs['app-t-custom'], 'a double click on Delete Application deleted the record');
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, w => window.__practice.write('applications', d => { d.docs['app-t-custom'] = w; }), snap);
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
+  });
+
+  /* a queued email the flow missed is nudged, so it goes out by itself (December 5, 2026: Sagent's list update) */
+  await check('a queued email the flow missed is nudged after 3 minutes; one already sent is left alone', async () => {
+    const old = new Date(Date.now() - 10 * 60000).toISOString();
+    await P(portal, o => window.__practice.write('outbox', d => {
+      d.docs['ob-t-missed'] = { kind: 'nudgecheck', toNames: 'nobody (a check)', appNo: 'AN99999', status: 'queued', queuedAt: o, queuedBy: 'Practice' };
+      d.docs['ob-t-done'] = { kind: 'nudgecheck', toNames: 'nobody (a check)', appNo: 'AN99999', status: 'queued', queuedAt: o, queuedBy: 'Practice' };
+    }), old);
+    await P(portal, () => window.__practice.write('outbox-sent', d => { (d.list = d.list || []).push({ id: 'ob-t-done', sentAt: new Date().toISOString() }); }));
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(6000);
+    const ob = (await fileOf('outbox')).docs;
+    expect(ob['ob-t-missed'] && ob['ob-t-missed'].nudgedAt && ob['ob-t-missed'].nudges === 1, 'the missed email was not nudged: ' + JSON.stringify(ob['ob-t-missed']));
+    expect(ob['ob-t-done'] && !ob['ob-t-done'].nudgedAt, 'an email already sent was nudged');
+    await P(portal, () => window.__practice.write('outbox', d => { delete d.docs['ob-t-missed']; delete d.docs['ob-t-done']; }));
+    await P(portal, () => window.__practice.write('outbox-sent', d => { d.list = (d.list || []).filter(x => x.id !== 'ob-t-done'); }));
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
+  });
+
   /* ---- companies, like Member 360 (November 18, 2026) ---- */
   /* Sponsors and Prospects, the Member 360 way (November 19, 2026) */
   const toCos = async (life) => {

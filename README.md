@@ -356,6 +356,8 @@ Web logos only (November 30, 2026): + Add a Logo takes PNG, JPG, WebP or SVG (`W
 
 Signature pictures aren't logos (December 4, 2026): an emailed image Outlook named itself (`Outlook-…`, `image001.png`, or a name with a line break) is a picture in someone's signature, so `mailSigPic` leaves it out and it never becomes the company's logo. Only a file someone attached does.
 
+Declined asks first (December 5, 2026): `askStatus` opens a box under the status buttons for Declined (summit sponsorships) and Cancelled (workgroup and other sponsorships). It says what the change does and whether Bernie already has the invoice request, and its Decline It / Cancel It button stays off until a reason is typed; the reason is added to the status notes as "Declined <date> by <name>: <reason>". Keep It sits on the left, so a repeat click on the status buttons never declines.
+
 Forward, Cc or Bcc an email to mismosponsor@mismo.org and it is logged on the sponsor or prospect it
 is about, the way 360@ works for Member 360. The Power Automate flow **Sponsorship - mismosponsor
 Mailbox** (Jonna's account) adds each email to `data/mailin.json` as `{docs:{<id>:{from, to, cc,

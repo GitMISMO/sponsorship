@@ -2254,7 +2254,7 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
             <li><b>Paid.</b> When Aptify shows the invoice paid, MISMO Money tells the portal and the record is marked Paid on its own (see <b>Payments from MISMO Money</b>). It can also be marked Paid by hand on the record. Jonna, Amy and Kelly get the Payment Made email.</li>
           </ol>
           <p><b>In Kind</b> is a sponsor who is recognized but never charged. Set <b>Sponsorship Type</b> to <b>In Kind</b> on the record. Approving it skips invoicing and payment altogether and moves it straight to <b>In Kind</b>: Bernie gets no invoice request, nothing is ever chased, and none of it reaches Committed, Collected, Outstanding or Overdue. It takes no opportunity off the list either — Inventory and the public prospectus carry on offering it, because a free sponsorship is recognition rather than a slot someone has bought. Its logo goes onto the website automatically, the same as a paid sponsor&rsquo;s. The day after the last summit it covers, the company goes back on the <b>Prospects</b> list, noted as a prior in-kind sponsor, so the team can try to convert them to a paid sponsorship.</p>
-          <p><b>Declined</b> closes a request that won&rsquo;t go ahead. It asks first: a box says what declining does (and whether Bernie already has the invoice request), and <b>Decline It</b> only works once you&rsquo;ve said why; the reason goes in the status notes. <b>Keep It</b> closes the box and changes nothing. Cancelling a workgroup or other sponsorship asks the same way. <b>Written Off</b> is a sponsorship that went ahead but was never paid. It keeps the slot taken and counts as committed, but not as collected.</p>
+          <p><b>Declined</b> closes a request that won&rsquo;t go ahead. It asks first: a box says what declining does (and whether Bernie already has the invoice request), and <b>Decline It</b> only works once you&rsquo;ve said why; the reason goes in the status notes. <b>Keep It</b> closes the box and changes nothing. Cancelling a workgroup or other sponsorship, and <b>Written Off</b>, ask the same way. <b>Written Off</b> is a sponsorship that went ahead but was never paid. It keeps the slot taken and counts as committed, but not as collected.</p>
         </div>
       </details>
 
@@ -3518,6 +3518,36 @@ a series deal is counted once, at its full amount.</div>
      sponsor did hold the slot. */
   var LIST_STATUS = {"Submitted":"New", "Approved":"Approved", "Pending Payment":"Pending Payment",
                      "Paid":"Paid", "In Kind":"New", "Declined":"Declined", "Written Off":"Approved"};
+  /* A QUEUED EMAIL THE FLOW MISSED (December 5, 2026). The Team Emails flow runs when the queue file
+     changes and reads it a few seconds later; GitHub sometimes still hands back the copy from before
+     the change, so the flow sees nothing new and nothing starts it again (Sagent's list update sat
+     for ten minutes). Anything still queued and unsent after 3 minutes is touched (nudgedAt), which
+     starts the flow again; by then the item is in every copy. The sent list is read fresh first,
+     and the flow itself never sends an id that is already in it, so a nudge can't send twice.
+     Each item is nudged at most every 5 minutes and 6 times in all; after that System Health's
+     Team Emails row (stuck over 20 minutes) is what shows it. */
+  var NUDGE_AFTER = 3 * 60000, NUDGE_EVERY = 5 * 60000, NUDGE_MAX = 6, nudging = false;
+  function nudgeQueued(){
+    if(nudging || !db || !canWrite || !AUTO_SEND || !outboxLoaded || !db.reload) return;
+    var now = Date.now();
+    var due = outbox.filter(function(o){
+      if(!o || o.status !== "queued" || outboxSent[o.id]) return false;
+      if(now - Date.parse(o.queuedAt || 0) < NUDGE_AFTER) return false;
+      if(o.nudgedAt && now - Date.parse(o.nudgedAt) < NUDGE_EVERY) return false;
+      return (Number(o.nudges) || 0) < NUDGE_MAX;
+    });
+    if(!due.length) return;
+    nudging = true;
+    db.reload("outbox-sent").then(function(){
+      var still = due.filter(function(o){ return !outboxSent[o.id]; });
+      return Promise.all(still.map(function(o){
+        var n = (Number(o.nudges) || 0) + 1, at = new Date().toISOString();
+        o.nudgedAt = at; o.nudges = n;
+        return db.doc("outbox/" + o.id).update({nudgedAt:at, nudges:n}).catch(function(){});
+      }));
+    }).then(function(){ nudging = false; }, function(){ nudging = false; });
+  }
+
   function queueAlert(kind, a){
     if(!QUEUE_KINDS[kind]) return Promise.reject(new Error("not an automatic email"));
     if(!db || !canWrite) return Promise.reject(new Error("not connected"));
@@ -3691,7 +3721,7 @@ a series deal is counted once, at its full amount.</div>
     var fld = el.closest(".fld"); if(!fld || !rec) return;
     var old = document.getElementById("st-ask"); if(old) old.remove();
     statusAsk = {kind:kind, ns:ns, id:rec.id};
-    var verb = ns === "Cancelled" ? "Cancel" : "Decline";
+    var verb = ns === "Cancelled" ? "Cancel" : ns === "Written Off" ? "Write Off" : "Decline";
     var what = kind === "app"
       ? [rec.event, levelOf(rec) ? levelOf(rec).charAt(0) + levelOf(rec).slice(1).toLowerCase() : "", oppLabel(rec), rec.amountDue ? money(rec.amountDue) : ""]
       : [rec.workgroup || rec.what || rec.item || "", rec.amountDue ? money(rec.amountDue) : ""];
@@ -3703,10 +3733,12 @@ a series deal is counted once, at its full amount.</div>
     box.innerHTML =
       '<div class="sa-q">' + esc(verb) + " " + esc(rec.company || rec.appNo || rec.no || "this sponsorship") + '?</div>' +
       (what ? '<div class="sa-what">' + esc(what) + '</div>' : '') +
-      '<div class="sa-what">It comes off the Pipeline and every list, and the Sponsorship Requests list is told. The sponsor is not emailed.</div>' +
-      (sent ? '<div class="sa-warn">Bernie already has the invoice request (sent ' + esc(fmtDate(String(sent).slice(0, 10))) +
+      (ns === "Written Off"
+        ? '<div class="sa-what">It stops the payment chase and counts as never paid. The slot stays taken. The sponsor is not emailed.</div>'
+        : '<div class="sa-what">It comes off the Pipeline and every list, and the Sponsorship Requests list is told. The sponsor is not emailed.</div>') +
+      (sent && ns !== "Written Off" ? '<div class="sa-warn">Bernie already has the invoice request (sent ' + esc(fmtDate(String(sent).slice(0, 10))) +
         '). Let him know not to invoice it.</div>' : '') +
-      (inv ? '<div class="sa-warn">It already has an invoice or order (' + esc(inv) + '). Let Bernie know.</div>' : '') +
+      (inv && ns !== "Written Off" ? '<div class="sa-warn">It already has an invoice or order (' + esc(inv) + '). Let Bernie know.</div>' : '') +
       '<textarea id="st-ask-why" placeholder="Why? (goes in the status notes)"></textarea>' +
       '<div class="sa-btns"><button class="btn sm" type="button" data-ask-keep>Keep It</button>' +
       '<button class="btn ghost sm danger" type="button" data-ask-go disabled>' + esc(verb) + ' It</button></div>';
@@ -3728,7 +3760,7 @@ a series deal is counted once, at its full amount.</div>
       var ta = document.getElementById("st-ask-why"), why = ta ? ta.value.trim() : "";
       if(!why){ if(ta) ta.focus(); return; }
       var ask = statusAsk; statusAsk = null;
-      var line = (ask.ns === "Cancelled" ? "Cancelled " : "Declined ") + fmtDate(iso(today())) + " by " + whoAmI() + ": " + why;
+      var line = ask.ns + " " + fmtDate(iso(today())) + " by " + whoAmI() + ": " + why;
       var bx = document.getElementById("st-ask"); if(bx) bx.remove();
       if(ask.kind === "app" && current && current.id === ask.id){
         var n0 = String(($("x-statusNotes") || {}).value || current.statusNotes || "").trim();
@@ -3745,6 +3777,9 @@ a series deal is counted once, at its full amount.</div>
   }, true);
 
   function armDangerButton(el, key, armedLabel, onConfirm){
+    /* a double click is one click, not a yes (December 5, 2026): the confirming click has to come
+       at least 0.7 seconds after the first, or it is ignored */
+    if(armedActions[key] && Date.now() - armedActions[key].at < 700) return;
     if(armedActions[key]){
       clearTimeout(armedActions[key].timer);
       delete armedActions[key];
@@ -3754,7 +3789,7 @@ a series deal is counted once, at its full amount.</div>
     var original = el.textContent;
     el.textContent = armedLabel;
     el.classList.add("danger");
-    armedActions[key] = {timer: setTimeout(function(){
+    armedActions[key] = {at: Date.now(), timer: setTimeout(function(){
       delete armedActions[key];
       if(el.isConnected){ el.textContent = original; el.classList.remove("danger"); }
     }, 4000)};
@@ -6521,7 +6556,7 @@ a series deal is counted once, at its full amount.</div>
     for(var i=0;i<leads.length;i++){ if(leads[i].id===currentLead.id){ before = leads[i]; break; } }
     before = before || {};
     var after = collectLeadDrawer();
-    if(!after.createdDate) after.createdDate = iso(today());
+    if(!after.createdDate && currentLead.id === leadDraft) after.createdDate = iso(today());   // only a new one (December 5, 2026)
 
     var noteBox = $("y-newnote");
     if(noteBox && noteBox.value.trim()){
@@ -7687,7 +7722,7 @@ a series deal is counted once, at its full amount.</div>
     if((el = ev.target.closest("[data-setstatus]"))){
       if(current){
         var ns = el.getAttribute("data-setstatus");
-        if(ns === "Declined"){ askStatus(el, "app", ns, current); ev.stopPropagation(); return; }
+        if(ns === "Declined" || ns === "Written Off"){ askStatus(el, "app", ns, current); ev.stopPropagation(); return; }
         // Leaving Paid throws away a recorded payment, so make it deliberate.
         if(current.status === "Paid" && ns !== "Paid"){
           armDangerButton(el, "status:" + current.id + ":" + ns, "Click Again — Clears Payment", function(){
@@ -7704,6 +7739,16 @@ a series deal is counted once, at its full amount.</div>
     if((el = ev.target.closest("[data-setkind]"))){
       if(current){
         var wantInKind = el.getAttribute("data-setkind") === "In Kind";
+        /* switching to In Kind clears the amount, the order ID and any payment, so it takes a second
+           click when there is money on the record (December 5, 2026) */
+        if(wantInKind && !current.inKind && !el.getAttribute("data-kindok") &&
+           (Number(current.amountDue) || current.invoiceNumber || Number(current.amountPaid))){
+          var kel = el;
+          armDangerButton(el, "inkind:" + current.id, "Click Again \u2014 Clears the Money", function(){
+            kel.setAttribute("data-kindok", "1"); kel.click();
+          });
+          ev.stopPropagation(); return;
+        }
         if(!!current.inKind !== wantInKind){
           /* Every money field is cleared through setField, not just on the record in memory,
              so the inputs still on screen can't write their old values back on save. */
@@ -8701,6 +8746,12 @@ a series deal is counted once, at its full amount.</div>
     if(!billCur) return;
     if((el = ev.target.closest("[data-bstatus]"))){
       if(el.getAttribute("data-bstatus") === "Cancelled"){ askStatus(el, "bill", "Cancelled", billCur); ev.stopPropagation(); return; }
+      /* leaving Paid clears the payment, the same as on a summit sponsorship (December 5, 2026) */
+      if(billCur && billCur.status === "Paid" && el.getAttribute("data-bstatus") !== "Paid" && !el.getAttribute("data-bok")){
+        var bel = el;
+        armDangerButton(el, "bstatus:" + billCur.id, "Click Again \u2014 Clears Payment", function(){ bel.setAttribute("data-bok", "1"); bel.click(); });
+        ev.stopPropagation(); return;
+      }
       billSetField("status", el.getAttribute("data-bstatus"));
       saveBillDrawer(); ev.stopPropagation(); return;
     }
@@ -13693,7 +13744,8 @@ a series deal is counted once, at its full amount.</div>
     d.collection("plans").onSnapshot(function(snap){ plans = copyDocs(snap); plansSeen = true; renderTodo(); }, function(){ plansSeen = true; });
     d.collection("outbox").onSnapshot(function(snap){
       try{ outbox = copyDocs(snap); outboxLoaded = true; renderAll(); paintMoneyBanner();
-           if(listSync.state === "waiting") setTimeout(checkListSync, 8000); }catch(err){}
+           if(listSync.state === "waiting") setTimeout(checkListSync, 8000);
+           nudgeQueued(); }catch(err){}
     }, function(){});
     /* Requests from the online prospectus. The intake flow adds each one to
        data/inbox.json (a file only the flow writes). The first signed-in person with

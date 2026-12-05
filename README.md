@@ -366,6 +366,8 @@ Signature pictures aren't logos (December 4, 2026): an emailed image Outlook nam
 
 Declined asks first (December 5, 2026): `askStatus` opens a box under the status buttons for Declined (summit sponsorships) and Cancelled (workgroup and other sponsorships). It says what the change does and whether Bernie already has the invoice request, and its Decline It / Cancel It button stays off until a reason is typed; the reason is added to the status notes as "Declined <date> by <name>: <reason>". Keep It sits on the left, so a repeat click on the status buttons never declines.
 
+Missed queue items are nudged (December 5, 2026): `nudgeQueued` runs whenever the outbox is read (anyone with the portal open, and the hourly robot). An item still `queued` and not in outbox-sent 3 minutes after `queuedAt` gets `nudgedAt` and `nudges` set, which commits the outbox and starts the Team Emails flow again. outbox-sent is reloaded first; at most one nudge per item every 5 minutes, 6 in all. Written Off goes through `askStatus` too, `armDangerButton` ignores a second click within 0.7 seconds (a double click), switching to In Kind with money on the record is armed, and leaving Paid on a workgroup or other sponsorship is armed.
+
 Forward, Cc or Bcc an email to mismosponsor@mismo.org and it is logged on the sponsor or prospect it
 is about, the way 360@ works for Member 360. The Power Automate flow **Sponsorship - mismosponsor
 Mailbox** (Jonna's account) adds each email to `data/mailin.json` as `{docs:{<id>:{from, to, cc,

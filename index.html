@@ -2410,7 +2410,7 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
             <li><b>Activity</b> (under Records) works like Member 360&rsquo;s: everything the team saved or changed, the touchpoints they logged, the emails they forwarded to mismosponsor@ and the outreach they planned, newest first and grouped by day. What the portal and the hourly robot do on their own isn&rsquo;t listed.</li>
             <li>The boxes across the top count changes, touchpoints, forwarded emails and people for the period picked. The dark band shows the last 14 days, <b>Who Did What</b> and the <b>Kind of Work</b>. Select a box, a name or a kind to see just those, or use the search, Who, What and When filters. A company name opens its card.</li>
             <li><b>System Health</b> (under Help, for Jonna only) shows whether everything feeding and leaving the portal is working: MISMO Money payments, applications from the prospectus and whether they were taken in, the mismosponsor@ mailbox, the Registration Desk, the Summit HQ agenda and MISMO Media; the price list and the Sponsorship Requests list check; the Team Emails flow and any failed emails; failed saves; whether the records files are there; GitHub&rsquo;s hourly limit; how full the data files are; the hourly robot; and <b>Rule Checks</b>, made-up examples run through the portal&rsquo;s own code plus checks on the records (no duplicate numbers, every application has a company).</li>
-            <li>Every open copy of the portal checks every 30 minutes, and the robot every hour. A red number on System Health in the menu means something needs a look; each Problem or Warning line says what&rsquo;s wrong, since when, and what fixes it. Nothing is emailed from it: the GitHub health check every morning at 8 am ET emails Jonna if it fails.</li>
+            <li>Every open copy of the portal checks every 30 minutes, and the robot every hour. A red number on System Health in the menu means something needs a look; each Problem or Warning line says what&rsquo;s wrong, since when, and what fixes it. Nothing is emailed from it. Each check also goes to the Failure Watcher, which emails Jonna only when she needs to approve or do something, plus one Morning Summary; it also picks up the GitHub health check every morning at 8 am ET if that fails.</li>
             <li>Problems in the background (a flow, a feed from another system, GitHub&rsquo;s hourly limit, the list check, storage) never pop up on the screens the team works in; they show here instead. Messages about your own change stay: if a save doesn&rsquo;t go through, or waits a few minutes and then saves by itself, the page tells you.</li>
             <li>When a newer version of the portal is published, a bar at the top asks you to reload, so nobody keeps working in an old copy.</li>
           </ul>
@@ -13272,7 +13272,8 @@ a series deal is counted once, at its full amount.</div>
      hourly robot, and rule checks that run made-up examples through the portal's own code. Every open copy checks
      every 30 minutes (the robot hourly) and keeps the result in data/health.json (health/main); failed saves are
      kept there too (health/e…). It shows in the menu for admins, with a red count when something needs a look.
-     Nothing is emailed from here: the 8 am GitHub health check already emails Jonna when it fails. */
+     Nothing is emailed from here. Since CN-180 (Dec 5, 2026) each shared check also writes data/health-report.json for
+     the Failure Watcher in mismo-connections, which decides what reaches Jonna (hlReport). */
   var HL = {rows:null, at:"", busy:false, hm:null, errs:[], checks:[], store:null, ext:{}, inErr:false, errSeen:{}};
   var myRole = "";
   function hlAge(s){ var t = Date.parse(s || ""); return isNaN(t) ? Infinity : (Date.now() - t) / 864e5; }
@@ -13321,12 +13322,12 @@ a series deal is counted once, at its full amount.</div>
       return hlExt(f.ext).then(function(r){ return r.no ? r : {at:hlSaved(r.data), data:r.data}; });
     })).then(function(res){
       HL_FEEDS.forEach(function(f, i){
-        var r = res[i] || {}, at = r.at || "", lv, note;
+        var r = res[i] || {}, at = r.at || "", lv, note, rep = "";
         if(r.no){ lv = r.no === "no access" ? "info" : "warn"; note = r.no === "no access" ? "Your sign-in can't read it" : "Couldn't be read"; }
         else if(f.info){ lv = "info"; note = ""; }
         else if(!at && f.waiting){ lv = "info"; note = f.waiting; }
-        else { var a = hlAge(at); lv = !at ? "bad" : a > f.bad ? "bad" : a > f.late ? "warn" : "ok"; note = !at ? "Couldn't be read" : lv === "bad" ? "Hasn't updated in " + Math.floor(a) + " days" : lv === "warn" ? "Running late" : "On time"; }
-        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:f.what, when:at, every:f.every, level:lv, note:note, feed:true,
+        else { var a = hlAge(at); lv = !at ? "bad" : a > f.bad ? "bad" : a > f.late ? "warn" : "ok"; note = !at ? "Couldn't be read" : lv === "bad" ? "Hasn't updated in " + Math.floor(a) + " days" : lv === "warn" ? "Running late" : "On time";  rep = lv === "bad" && at ? "Hasn't updated in more than " + f.bad + " days" : ""; }
+        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:f.what, when:at, every:f.every, level:lv, note:note, repNote:rep, feed:true,
           fix:r.no ? "Usually clears on the next check; if it stays, the file may have moved or the relay may be down" : f.fix || ""});
       });
       /* applications the intake flow saved that nobody's portal has taken in yet */
@@ -13378,7 +13379,7 @@ a series deal is counted once, at its full amount.</div>
       /* GitHub's hourly limit on the relay (CN-117): the pause used to show on screen; since CN-120 only here */
       var rlOn = relayPaused(), rlRecent = RL.hitAt && hlAge(RL.hitAt) * 24 < 2;
       rows.push({grp:"saves", key:"rate-limit", name:"GitHub's Hourly Limit", what:"Every app's relay calls share 5,000 GitHub calls an hour; when they run out, this page pauses its refreshes and saves wait, then carry on by themselves", when:RL.hitAt || "", every:"",
-        level:rlOn || rlRecent ? "warn" : "ok", note:rlOn ? "Reached; refreshes paused until " + new Date(RL.until).toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"}) : rlRecent ? "Reached, now over" : "Not reached",
+        level:rlOn || rlRecent ? "warn" : "ok", repNote:rlOn ? "Reached; refreshes are paused for now" : rlRecent ? "Reached, now over" : "", note:rlOn ? "Reached; refreshes paused until " + new Date(RL.until).toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"}) : rlRecent ? "Reached, now over" : "Not reached",
         fix:"Nothing to do for one pause; if it happens every day, an app is reading too often"});
       return hlStorage().then(function(st){
         var top = st && st.files && st.files[0];
@@ -13391,7 +13392,7 @@ a series deal is counted once, at its full amount.</div>
       /* the robot, and rule checks */
       var hm = HL.hm || {}, ra = hlAge(hm.robotAt);
       rows.push({grp:"checks", key:"robot", name:"Background Work (GitHub)", what:"The hourly robot that takes in applications and records payments when nobody has the portal open", when:hm.robotAt || "", every:"Hourly, 7 am to 7 pm ET",
-        level:!hm.robotAt ? "info" : ra > 2 ? "bad" : ra > 1.1 ? "warn" : "ok", note:!hm.robotAt ? "Not on record yet" : ra > 1.1 ? "Hasn't run in " + Math.floor(ra * 24) + " hours" : "Running",
+        level:!hm.robotAt ? "info" : ra > 2 ? "bad" : ra > 1.1 ? "warn" : "ok", note:!hm.robotAt ? "Not on record yet" : ra > 1.1 ? "Hasn't run in " + Math.floor(ra * 24) + " hours" : "Running", repNote:ra > 1.1 ? "Hasn't run for over a day" : "",
         fix:"Look at Sponsorship Background Work in GitMISMO.github.io's Actions tab (outside 7 am to 7 pm ET it doesn't run)"});
       var R = hlRuleChecks(), bad = R.filter(function(x){ return !x.ok; }); HL.checks = R;
       rows.push({grp:"checks", key:"rule-checks", name:"Rule Checks", what:R.length + " made-up examples and data checks run through the portal's own code", when:new Date().toISOString(), every:"Every check",
@@ -13435,12 +13436,29 @@ a series deal is counted once, at its full amount.</div>
   function hlRecord(rows){
     if(!db || !canWrite) return Promise.resolve();
     var hm = HL.hm || {}, keys = rows.filter(function(r){ return r.level === "bad"; }).map(function(r){ return r.key; }).sort().join(",");
+    var probs = rows.filter(function(r){ return r.level === "bad" || r.level === "warn"; });
+    var sig = probs.map(function(r){ return r.level + ":" + r.key + ":" + hlRepNote(r); }).sort().join("|");
     var robot = /robot/i.test(whoAmI());
-    if(!robot && hlAge(hm.checkedAt) * 1440 < 30 && (hm.badKeys || "") === keys) return Promise.resolve();
-    var doc = {checkedAt:new Date().toISOString(), checkedBy:whoAmI(), badKeys:keys, robotAt:robot ? new Date().toISOString() : (hm.robotAt || ""),
-      problems:rows.filter(function(r){ return r.level === "bad" || r.level === "warn"; }).map(function(r){ return {key:r.key, name:r.name, level:r.level, note:r.note}; })};
+    if(!robot && hlAge(hm.checkedAt) * 1440 < 30 && (hm.badKeys || "") === keys && (hm.sig || "") === sig) return Promise.resolve();
+    var now = new Date().toISOString(), since = {};
+    probs.forEach(function(r){ since[r.key] = (r.key === "records-missing" && r.when) || (hm.since || {})[r.key] || now; });
+    var doc = {checkedAt:now, checkedBy:whoAmI(), badKeys:keys, sig:sig, since:since, robotAt:robot ? now : (hm.robotAt || ""),
+      problems:probs.map(function(r){ return {key:r.key, name:r.name, level:r.level, note:r.note}; })};
     HL.inErr = true;
-    return db.doc("health/main").set(doc).then(function(){ HL.hm = doc; HL.inErr = false; }, function(){ HL.inErr = false; });
+    return db.doc("health/main").set(doc).then(function(){ HL.hm = doc; HL.inErr = false; return hlReport(probs, doc); }, function(){ HL.inErr = false; });
+  }
+  /* The Failure Watcher's copy (CN-180, approved by Jonna Dec 5, 2026): the Failure Watcher in mismo-connections decides
+     what reaches Jonna, so every shared check also rewrites data/health-report.json in its format: { system, checkedAt,
+     problems: [{ key, name, level red or amber, note, details, since }] }, only what isn't fine (Problem = red,
+     Warning = amber). The note stays the same while the problem does (no hour counts), so the watcher looks once. */
+  function hlRepNote(r){ return r.repNote || r.note || ""; }
+  function hlReport(probs, doc){
+    var rep = {system:"Sponsorship Portal", checkedAt:doc.checkedAt, checkedBy:doc.checkedBy,
+      problems:probs.map(function(r){
+        var det = [r.note && r.note !== hlRepNote(r) ? r.note + "." : "", r.what ? r.what + "." : "", r.fix ? "What fixes it: " + r.fix + "." : "", "Shown on System Health."].filter(Boolean).join(" ");
+        return {key:r.key, name:r.name, level:r.level === "bad" ? "red" : "amber", note:r.name + ": " + hlRepNote(r) + ".", details:det.replace(/\.\./g, "."), since:(doc.since || {})[r.key] || doc.checkedAt};
+      })};
+    return db.putOnce("health-report", rep).then(function(){ HL.rep = rep; }, function(e){ console.warn("health report", e); });
   }
   /* a failed save is kept so it shows here (the same message once an hour per browser) */
   function hlLogErr(name, e){
@@ -13484,7 +13502,7 @@ a series deal is counted once, at its full amount.</div>
       '<div class="hl-r"><div class="hl-d ' + (hlAge(hm.checkedAt) * 24 < 2 ? "ok" : "warn") + '"></div><div><div class="hl-n">Last Shared Check</div><div class="hl-w">Saved by whoever had the portal open, or the robot</div><div class="hl-t">' +
         (hm.checkedAt ? esc(hlWhen(hm.checkedAt)) + (hm.checkedBy ? " · " + esc(hm.checkedBy) : "") : "None yet") + '</div></div><div class="hl-s info"></div></div>' +
       '<div class="hl-r"><div class="hl-d ' + (VER.newer ? "warn" : "ok") + '"></div><div><div class="hl-n">This Page</div><div class="hl-w">' + esc(verText() || "Version not read yet") + '</div></div><div class="hl-s ' + (VER.newer ? "warn" : "ok") + '">' + (VER.newer ? "Newer version out" : "Up to date") + '</div></div>' +
-      '<div class="hl-foot">Nothing is emailed from this page. The GitHub health check runs every morning at 8 am ET (prospectuses, the Availability and Intake flows, Team Emails, MISMO Money) and GitHub emails you if it fails.</div>';
+      '<div class="hl-foot">Nothing is emailed from this page. Each shared check also goes to the Failure Watcher (data/health-report.json), which emails you only when you need to approve or do something, plus one Morning Summary. The GitHub health check runs every morning at 8 am ET (prospectuses, the Availability and Intake flows, Team Emails, MISMO Money); if it fails, the Failure Watcher picks that up too.</div>';
     var R = HL.checks || [], rb = R.filter(function(x){ return !x.ok; }).length;
     $("hl-rules").innerHTML = '<h2>Rule Checks <span class="hl-sub">' + (R.length ? (rb ? rb + " of " + R.length + " failing" : "All " + R.length + " pass") : "") + '</span></h2><div class="hl-cg">' +
       R.map(function(x){ return '<div class="hl-c"><div class="hl-d ' + (x.ok ? "ok" : "bad") + '"></div><div>' + esc(x.name) + (x.ok ? "" : '<div class="x">Expected ' + esc(x.want) + ', got ' + esc(x.got) + '</div>') + '</div></div>'; }).join("") + '</div>';

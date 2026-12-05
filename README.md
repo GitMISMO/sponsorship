@@ -179,9 +179,17 @@ Asked for by Jonna ("create an activity tab like member 360 and a system health 
   through `companyKey`, `sharesOf`, `leadStage`, `coTypeOf`, `prospectusRef`, `appLive`, and data checks for duplicate
   application, prospect and prospectus numbers, applications with no company and prospects for an unknown summit).
 - Every open copy checks 45 seconds after opening and every 30 minutes; the result is kept in `data/health.json` as
-  `health/main` (at most every 30 minutes unless the red list changes; the robot's runs set `robotAt`). `saveFailed`
-  also keeps each failed save as `health/e…` (the same message once an hour per browser). Nothing is emailed from it;
-  the GitHub health check (`tests/health.js`, 8 am ET) still emails Jonna when it fails.
+  `health/main` (at most every 30 minutes unless a Problem or Warning changes; the robot's runs set `robotAt`). `saveFailed`
+  also keeps each failed save as `health/e…` (the same message once an hour per browser). Nothing is emailed from it.
+- **Failure Watcher report** (CN-180, approved by Jonna Dec 5, 2026): each time `health/main` is saved, `hlReport` also
+  rewrites `data/health-report.json` in the hub's format (`{ system: "Sponsorship Portal", checkedAt, problems: [{ key,
+  name, level, note, details, since }] }`): every Problem (`red`) and Warning (`amber`) on System Health, nothing that is
+  fine. `key` is the row's key; `since` is kept in `health/main` (`since`) so it stays the same from check to check;
+  the note leaves out hour counts and clock times (`repNote`) so it only changes when the problem does, and the full
+  note, what the row checks and What fixes it go in `details`. The hourly robot (`tests/background.js`) runs the check
+  before it closes, so the report is fresh every hour, 7 am to 7 pm ET. The Failure Watcher in mismo-connections
+  decides what reaches Jonna; the portal sends her no health emails and opens no issues. The GitHub health check
+  (`tests/health.js`, 8 am ET) still just fails when something has stopped, and the watcher finds the failed run.
 - **Version notice**: the page fingerprints itself (`verRead`) and checks every 15 minutes; when a newer one is
   published, `#ver-bar` asks to reload. The version shows under Checks on System Health.
 - **Numbers never given twice**: `nextAppNo` and `nextLeadNo` remember the highest number this page has handed out
@@ -496,7 +504,8 @@ Contents: Read and write on GitMISMO/sponsorship-data. Each run's summary (Actio
 
 The 8 am Eastern run also runs `tests/health.js`: the Availability and Intake flows answer, every
 email the portal queued has been sent by the Team Emails flow, MISMO Money's payments are recent,
-and the pages load. If anything has stopped, the run fails and GitHub emails Jonna.
+and the pages load. If anything has stopped, the run fails, and the Failure Watcher in mismo-connections
+finds the failed run and decides whether Jonna needs to hear about it (CN-180).
 
 ## Practice copy
 

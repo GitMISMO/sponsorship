@@ -2,8 +2,8 @@
 
    Runs with the hourly background work (GitMISMO.github.io, sponsorship-background.yml), but
    only checks once a day, on the first run after 8 am Eastern, or whenever the workflow is
-   started by hand. A problem fails the run, and GitHub emails Jonna. Each run's summary lists
-   every check.
+   started by hand. A problem fails the run, and the Failure Watcher in mismo-connections finds the
+   failed run (CN-180, Dec 5, 2026: it decides what reaches Jonna). Each run's summary lists every check.
 
    What it checks:
      - Availability flow: answers with the list of taken slots, as the prospectuses ask it.

@@ -186,6 +186,12 @@ async function signIn() {
     list: ((document.getElementById('stock-body') || {}).textContent || '').match(/The Sponsorship Requests list[^.]*(\.|\))[^.]*\.?/) || ['']
   }));
   await page.waitForTimeout(10000);   // the saves the jobs started
+  /* System Health's shared check, which also writes data/health-report.json for the Failure Watcher (CN-180), so the
+     report is fresh every hour even when nobody has the portal open */
+  const health = await page.evaluate(() => Promise.race([
+    window.__health ? window.__health.check().then(r => (r || []).filter(x => x.level === 'bad' || x.level === 'warn').map(x => x.name + ': ' + x.note)) : Promise.resolve(null),
+    new Promise(res => setTimeout(() => res(null), 60000))])).catch(() => null);
+  await page.waitForTimeout(3000);   // the health report save
   const fromDesk = await page.evaluate(() => (window.__deskApplied || []).map(x => x.company + ' ' + x.appNo + ': ' + x.said)).catch(() => []);
   await browser.close();
   if (server) server.close();
@@ -197,6 +203,7 @@ async function signIn() {
   say(/recorded/i.test(state.money) ? state.money.replace(/\s*Got It$/, '').replace(/\n+/g, ' ') : 'No new payments from MISMO Money. ' + state.stamp.trim() + '.');
   if (state.list[0]) say(state.list[0].trim());
   say(fromDesk.length ? 'From the Registration Desk: ' + fromDesk.join('; ') + '.' : (desk || 'Nothing new from the Registration Desk.'));
+  say(health === null ? 'System Health did not finish its check.' : health.length ? 'System Health (sent to the Failure Watcher): ' + health.join('; ') + '.' : 'System Health: nothing to report.');
   if (errors.length) { say('Page errors: ' + errors.join(' | ')); finish(1); }
   finish(state.conn ? 1 : 0);
 })().catch(e => { say('Could not run: ' + e.message); finish(1); });

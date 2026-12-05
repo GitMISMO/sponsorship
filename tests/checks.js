@@ -1211,6 +1211,18 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(/Background Work/.test(v.checks) && /This Page/.test(v.checks), 'the robot or the version is missing from Checks');
     const main = (((await fileOf('health')) || {docs: {}}).docs || {}).main;
     expect(main && main.checkedAt && main.checkedBy, 'the shared check was not kept in data/health.json');
+    /* CN-180: the same check is written for the Failure Watcher in its format, only what isn't fine */
+    const rep = await fileOf('health-report');
+    expect(rep && rep.system === 'Sponsorship Portal' && Date.parse(rep.checkedAt) > Date.now() - 36e5 && Array.isArray(rep.problems), 'data/health-report.json was not written by the check: ' + JSON.stringify(rep).slice(0, 300));
+    const shown = await P(portal, () => window.__health.check().then(r => (r || []).filter(x => x.level === 'bad' || x.level === 'warn').map(x => x.key + ':' + (x.level === 'bad' ? 'red' : 'amber')).sort()));
+    const rep2 = await fileOf('health-report');
+    const inRep = rep2.problems.map(p => p.key + ':' + p.level).sort();
+    expect(JSON.stringify(inRep) === JSON.stringify(shown), 'the health report does not list the same problems System Health shows: ' + JSON.stringify(inRep) + ' vs ' + JSON.stringify(shown));
+    expect(rep2.problems.every(p => p.key && p.name && /^(red|amber)$/.test(p.level) && p.note && !/\d+ (hours|min)/.test(p.note) && p.details && !isNaN(Date.parse(p.since))), 'a health report problem is missing a field or its note counts hours: ' + JSON.stringify(rep2.problems).slice(0, 400));
+    expect(rep2.problems.length > 0, 'the practice data shows no problems, so the report could not be checked (the failed save above should be one)');
+    const fs1 = rep2.problems.find(p => p.key === 'saves-failed'), fs0 = rep.problems.find(p => p.key === 'saves-failed');
+    expect(!fs0 || !fs1 || fs0.since === fs1.since, 'the same problem got a new since date from one check to the next');
+    expect(await P(portal, () => /Failure Watcher/.test(document.getElementById('hl-checks').innerText)), 'System Health does not say its problems go to the Failure Watcher');
   });
   await check('payment reminders start only from the record, with the invoice attached, and can be stopped', async () => {
     let ob = ((await fileOf('outbox')) || {docs: {}}).docs || {};

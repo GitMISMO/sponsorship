@@ -37,17 +37,6 @@ page just opened didn't load (`loadFailed`), read only, and offline/sign-in. Wor
 MISMO Money payments that match no record, emails that need a company) and the reload-for-a-new-version bar are
 not problems and stay.
 
-## Payments from before the portal kept records (CN-219, December 5, 2026)
-
-Approved by Jonna: the "matches no record here" check (the MISMO Money notice, its See Them list and the export
-import's list, all from `buildPlan`'s `unmatched`) skips a paid order whose payment date (`orderPaidOn`: the first
-payment date, else the order date) is before `recordsStart()`, the earliest `dateSubmitted` (or created date) of any
-record in data/applications.json, archived ones included. It is worked out from the records each time, never typed in
-(Jul 10, 2026, AN00004, when this was made). Such an order came in before the portal kept records and can never have one
-to match (Xpanse 6189865, Dec 18, 2025). The notice, the list and System Health's MISMO Money Payments line say
-"Payments before <date> aren't checked". Matching, recording payments on records, the Member 360 list and MISMO
-Money's file are unchanged. A rule check on System Health covers it.
-
 ## The masthead (CN-053, November 26, 2026)
 
 The masthead is Certification Management's (resources.mismo.org/cms/) to the pixel, so the MISMO logo sits in the
@@ -378,6 +367,8 @@ Signature pictures aren't logos (December 4, 2026): an emailed image Outlook nam
 Declined asks first (December 5, 2026): `askStatus` opens a box under the status buttons for Declined (summit sponsorships) and Cancelled (workgroup and other sponsorships). It says what the change does and whether Bernie already has the invoice request, and its Decline It / Cancel It button stays off until a reason is typed; the reason is added to the status notes as "Declined <date> by <name>: <reason>". Keep It sits on the left, so a repeat click on the status buttons never declines.
 
 Missed queue items are nudged (December 5, 2026): `nudgeQueued` runs whenever the outbox is read (anyone with the portal open, and the hourly robot). An item still `queued` and not in outbox-sent 3 minutes after `queuedAt` gets `nudgedAt` and `nudges` set, which commits the outbox and starts the Team Emails flow again. outbox-sent is reloaded first; at most one nudge per item every 5 minutes, 6 in all. Written Off goes through `askStatus` too, `armDangerButton` ignores a second click within 0.7 seconds (a double click), switching to In Kind with money on the record is armed, and leaving Paid on a workgroup or other sponsorship is armed.
+
+Saved, and not saved (December 5, 2026): `UNS` holds the three record panels (`drawer`, `bill-drawer`, `lead-drawer`). `unsBase` records each panel's field values ([data-key], [data-bkey], [data-lkey], and the prospect's new note) when it is drawn (and again 0.3 s later unless someone typed, so a field filled by script isn't an edit); `unsDirty` compares. `saveState` shows Saving..., the green "Saved" button for 2.5 s and a lasting "Saved at". Every close a person makes goes through `askUnsaved(panel, then)`, which opens the `#uns-dlg` pop-up (Save Changes, Discard Changes, Keep Editing) when there are changes not saved; `unsGuard` does the same before opening another company. Save Changes on a summit sponsorship marks it in `unsClosedIds` so the save doesn't open it again. `beforeunload` asks when any panel has changes not saved. The checks' panel closers press Discard Changes when the pop-up asks.
 
 Forward, Cc or Bcc an email to mismosponsor@mismo.org and it is logged on the sponsor or prospect it
 is about, the way 360@ works for Member 360. The Power Automate flow **Sponsorship - mismosponsor

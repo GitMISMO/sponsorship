@@ -627,6 +627,15 @@
   .dfoot{border-top:1px solid var(--border); padding:13px 20px; display:flex; gap:9px; align-items:center; flex-wrap:wrap;}
   .savemsg{font-size:12px; color:var(--ink-3); margin-left:auto;}
   .savemsg.ok{color:var(--good);} .savemsg.err{color:var(--bad);} .savemsg.warn{color:var(--warn);}
+  /* you can tell it saved, and you can tell when it hasn't (Jonna, December 5, 2026) */
+  .savemsg.ok, .savemsg.err, .savemsg.warn{font-size:13px; font-weight:600;}
+  .dfoot .btn.saved, .dfoot .btn.saved:hover{background:var(--good); border-color:var(--good); color:#fff;}
+  .dfoot .btn.unsaved{box-shadow:0 0 0 3px color-mix(in srgb, var(--warn) 55%, transparent);}
+  .unsdlg{max-width:470px;}
+  .unsdlg h3{margin:0 0 6px; font-size:17px; color:var(--ink);}
+  .unsdlg p{margin:0; font-size:13.5px; color:var(--ink-2); line-height:1.5;}
+  .unsdlg .uns-btns{display:flex; gap:8px; flex-wrap:wrap; margin-top:16px;}
+  .unsdlg .uns-btns .btn.ghost.bad{color:var(--bad); border-color:var(--bad);}
 
   /* Centred, not right-aligned: the record panel takes the right-hand 560px, and a
      toast in that corner sits on top of the sponsor's name. */
@@ -2255,6 +2264,7 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
           </ol>
           <p><b>In Kind</b> is a sponsor who is recognized but never charged. Set <b>Sponsorship Type</b> to <b>In Kind</b> on the record. Approving it skips invoicing and payment altogether and moves it straight to <b>In Kind</b>: Bernie gets no invoice request, nothing is ever chased, and none of it reaches Committed, Collected, Outstanding or Overdue. It takes no opportunity off the list either — Inventory and the public prospectus carry on offering it, because a free sponsorship is recognition rather than a slot someone has bought. Its logo goes onto the website automatically, the same as a paid sponsor&rsquo;s. The day after the last summit it covers, the company goes back on the <b>Prospects</b> list, noted as a prior in-kind sponsor, so the team can try to convert them to a paid sponsorship.</p>
           <p><b>Declined</b> closes a request that won&rsquo;t go ahead. It asks first: a box says what declining does (and whether Bernie already has the invoice request), and <b>Decline It</b> only works once you&rsquo;ve said why; the reason goes in the status notes. <b>Keep It</b> closes the box and changes nothing. Cancelling a workgroup or other sponsorship, and <b>Written Off</b>, ask the same way. <b>Written Off</b> is a sponsorship that went ahead but was never paid. It keeps the slot taken and counts as committed, but not as collected.</p>
+          <p><b>Saving.</b> Change anything on a sponsorship or prospect and the bottom of the panel says <b>Unsaved changes</b> and the Save button is outlined. Press <b>Save</b>: it says Saving&hellip;, then turns green with a check, and <b>Saved at</b> and the time stay beside it. Close the panel with changes not saved (the &times;, Cancel, clicking outside it, Escape, Back, or opening something else) and it asks: <b>Save Changes</b>, <b>Discard Changes</b> or <b>Keep Editing</b>. Leaving the page with changes not saved asks too.</p>
         </div>
       </details>
 
@@ -2282,7 +2292,7 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
             <li>where Aptify bills a different company name (Innovis for Factual Data, for example), it is filled in as <b>Also Invoiced As</b>.</li>
           </ul>
           <p>A notice at the top of the portal lists what was recorded. Jonna, Amy and Kelly get the usual Payment Made email for each record marked Paid, and each record&rsquo;s history says it came from MISMO Money.</p>
-          <p>Sponsorship payments that match no record here get their own notice. Click <b>See Them</b> to look. It usually means an order ID is missing from a record, or a sponsor was billed under another company name. An order is left off the notice when a record for the same company and the same summit or series is already Paid. Payments made before the portal&rsquo;s first record (the earliest submitted or created date of any application, archived ones included, worked out from the records each time) aren&rsquo;t checked: they came in before the portal kept records, so they can never have one to match. The notice, the list under See Them and System Health&rsquo;s MISMO Money Payments line say the date. They are still in MISMO Money&rsquo;s file, and nothing else about them changes.</p>
+          <p>Sponsorship payments that match no record here get their own notice. Click <b>See Them</b> to look. It usually means an order ID is missing from a record, or a sponsor was billed under another company name. An order is left off the notice when a record for the same company and the same summit or series is already Paid.</p>
           <p>The foot of the left panel shows <b>Payments updated</b> with the date and time MISMO Money last sent payment information. Point at it to see the latest payment date it covers. It turns amber if it&rsquo;s more than three days old, since MISMO Money normally updates every weekday morning.</p>
           <p><b>It never marks anything unpaid.</b> A payment missing from MISMO Money is not evidence that it wasn&rsquo;t paid.</p>
         </div>
@@ -5917,7 +5927,7 @@ a series deal is counted once, at its full amount.</div>
         'It can\'t be undone.</div></div>';
     }
 
-    $("d-body").innerHTML = html;
+    $("d-body").innerHTML = html; unsBase("drawer");
     paintCustomSplit();
     $("scrim").classList.add("on");
     $("drawer").classList.add("on");
@@ -6211,12 +6221,8 @@ a series deal is counted once, at its full amount.</div>
 
     var changed = changedFields(before, after);
     var saved = saveApp(after);
-    saved.then(function(){
-      $("d-msg").textContent = "Saved"; $("d-msg").className = "savemsg ok";
-      setTimeout(function(){ $("d-msg").textContent = ""; }, 2600);
-    }, function(){
-      $("d-msg").textContent = "Not saved"; $("d-msg").className = "savemsg err";
-    });
+    saveState("drawer", "saving");
+    saved.then(function(){ saveState("drawer", "saved"); }, function(){ saveState("drawer", "failed"); });
     if(fired.length) saved.then(function(){ addLog(after.appNo, fired.join("; "), whoAmI()); }, function(){});
     current = after;
 
@@ -6248,10 +6254,10 @@ a series deal is counted once, at its full amount.</div>
       toast(alerts.map(function(k){ return ALERT_LABEL[k] || k; }).join(" and ") +
             " will email automatically, usually within a minute. Nothing to send by hand.",
             "", "Emails queued", true);
-      openDrawer(after.id, null);
+      if(!unsKeepClosed(after.id)) openDrawer(after.id, null);
     } else if(ALERT_ENDPOINT || alerts.length < 2){
       alerts.forEach(function(k){ sendAlert(k, after); });
-      openDrawer(after.id, null);
+      if(!unsKeepClosed(after.id)) openDrawer(after.id, null);
     } else {
       closeDrawer();
       alertsBanner(alerts, after);
@@ -6474,7 +6480,7 @@ a series deal is counted once, at its full amount.</div>
     }
 
     $("ld-body").innerHTML = html;
-    leadBaseline = JSON.stringify(leadFormValues());
+    leadBaseline = JSON.stringify(leadFormValues()); unsBase("lead-drawer");
     $("lead-scrim").classList.add("on");
     $("lead-drawer").classList.add("on");
     $("lead-drawer").setAttribute("aria-hidden","false");
@@ -6483,6 +6489,137 @@ a series deal is counted once, at its full amount.</div>
       if(el){ setTimeout(function(){ el.focus(); }, 220); }
     }
   }
+
+  /* SAVED, AND NOT SAVED (Jonna, December 5, 2026: "when i click save i cant tell that i've saved ... if
+     changes are made and save is not selected is there a pop up asking if you want to save or discard").
+     Each record panel (a summit sponsorship, a workgroup or other sponsorship, a prospect) knows its
+     fields as drawn. Change one and the footer says Unsaved changes and the Save button is ringed.
+     Save turns the button into Saving..., then a green check Saved, and the footer keeps "Saved at
+     <time>". Closing a panel with changes not saved (the x, Cancel, clicking outside it, Escape,
+     the browser's Back, Back to the company, opening another company, another page in the menu)
+     asks first: Save Changes, Discard Changes or Keep Editing. Leaving the page asks too. */
+  var UNS = {
+    "drawer":      {body:"d-body",  attr:"data-key",  save:"d-save",  msg:"d-msg",
+                    rec:function(){ return current; }, doSave:function(){ doSave(); }, close:function(){ closeDrawer(); }},
+    "bill-drawer": {body:"bd-body", attr:"data-bkey", save:"bd-save", msg:"bd-msg",
+                    rec:function(){ return billCur; }, doSave:function(){ saveBillDrawer(); }, close:function(){ closeBill(); }},
+    "lead-drawer": {body:"ld-body", attr:"data-lkey", save:"ld-save", msg:"ld-msg", extra:"y-newnote",
+                    rec:function(){ return currentLead; }, doSave:function(){ doSaveLead(); }, close:function(){ closeLeadDrawer(); }}
+  };
+  var unsClosedIds = {};
+  function unsKeepClosed(id){ if(unsClosedIds[id]){ delete unsClosedIds[id]; return true; } return false; }
+  function unsVals(id){
+    var p = UNS[id], b = $(p.body), out = [];
+    if(!b) return out;
+    b.querySelectorAll("[" + p.attr + "]").forEach(function(el){
+      out.push([el.getAttribute(p.attr), el.type === "checkbox" || el.type === "radio" ? String(el.checked) : String(el.value == null ? "" : el.value), el.id || ""]);
+    });
+    if(p.extra){ var x = $(p.extra); if(x) out.push(["__note", x.value.trim(), p.extra]); }
+    return out;
+  }
+  function unsOpen(id){ var el = $(id); return !!UNS[id].rec() && !!el && el.classList.contains("on"); }
+  function unsBase(id){
+    var p = UNS[id], r = p.rec();
+    p.base = JSON.stringify(unsVals(id)); p.touched = false;
+    /* the record redraws after a save; "Saved at" stays for the same record */
+    if(p.savedMsg && r && r.id === p.savedFor && $(p.msg)){ $(p.msg).textContent = p.savedMsg; $(p.msg).className = "savemsg ok"; }
+    /* a field a script fills a moment after drawing is not an edit */
+    setTimeout(function(){ if(!p.touched){ p.base = JSON.stringify(unsVals(id)); } unsPaint(id); }, 300);
+    unsPaint(id);
+  }
+  function unsDirty(id){ var p = UNS[id]; return unsOpen(id) && p.base != null && JSON.stringify(unsVals(id)) !== p.base; }
+  function unsChanged(id){
+    var p = UNS[id], now = unsVals(id), was = []; try{ was = JSON.parse(p.base || "[]"); }catch(e){}
+    var names = [];
+    now.forEach(function(v, i){
+      if(was[i] && was[i][0] === v[0] && was[i][1] === v[1]) return;
+      var lb = v[2] ? document.querySelector('label[for="' + v[2] + '"]') : null;
+      var n = v[0] === "__note" ? "a new note" : lb ? lb.textContent.trim() : String(v[0]).replace(/([A-Z])/g, " $1").replace(/^./, function(c){ return c.toUpperCase(); });
+      if(names.indexOf(n) < 0) names.push(n);
+    });
+    return names;
+  }
+  function unsPaint(id){
+    var p = UNS[id], btn = $(p.save), msg = $(p.msg); if(!btn || !msg) return;
+    var dirty = unsDirty(id);
+    btn.classList.toggle("unsaved", dirty);
+    if(dirty){ if(!btn.classList.contains("saved")){ msg.textContent = "\u25CF Unsaved changes"; msg.className = "savemsg warn"; } }
+    else if(/Unsaved changes/.test(msg.textContent)){ msg.textContent = ""; msg.className = "savemsg"; }
+  }
+  function saveState(id, st){
+    var p = UNS[id], btn = $(p.save), msg = $(p.msg); if(!btn || !msg) return;
+    clearTimeout(p.flash);
+    if(st === "saving"){
+      p.base = JSON.stringify(unsVals(id)); p.touched = true; p.savedMsg = "";
+      btn.classList.remove("unsaved", "saved"); btn.textContent = "Saving\u2026";
+      msg.textContent = "Saving\u2026"; msg.className = "savemsg";
+    } else if(st === "saved"){
+      btn.classList.remove("unsaved"); btn.classList.add("saved"); btn.textContent = "\u2713 Saved";
+      msg.textContent = "\u2713 Saved at " + new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}); msg.className = "savemsg ok";
+      p.savedMsg = msg.textContent; p.savedFor = (p.rec() || {}).id;
+      p.flash = setTimeout(function(){ btn.classList.remove("saved"); btn.textContent = "Save"; unsPaint(id); }, 2500);
+    } else {
+      btn.classList.remove("saved"); btn.textContent = "Save";
+      msg.textContent = "Not saved \u2014 press Save to try again"; msg.className = "savemsg err";
+    }
+  }
+  ["input", "change"].forEach(function(t){
+    document.addEventListener(t, function(ev){
+      var el = ev.target; if(!el || !el.closest) return;
+      Object.keys(UNS).forEach(function(id){
+        if(el.closest("#" + UNS[id].body) && unsOpen(id)){ UNS[id].touched = true; unsPaint(id); }
+      });
+    }, true);
+  });
+  function unsDialog(){
+    var d = $("uns-dlg");
+    if(d) return d;
+    d = document.createElement("dialog"); d.id = "uns-dlg"; d.className = "maildlg unsdlg";
+    d.innerHTML = '<h3>Save your changes?</h3><p id="uns-what"></p><div class="uns-btns">' +
+      '<button class="btn" type="button" id="uns-save">Save Changes</button>' +
+      '<button class="btn ghost bad" type="button" id="uns-discard">Discard Changes</button>' +
+      '<button class="btn ghost" type="button" id="uns-keep">Keep Editing</button></div>';
+    document.body.appendChild(d);
+    d.addEventListener("cancel", function(){ unsAsk = null; });   // Escape in the pop-up: Keep Editing
+    return d;
+  }
+  var unsAsk = null;   // {id, then}
+  /* close a panel, asking first if it has changes not saved; then() runs once it has closed */
+  function askUnsaved(id, then){
+    if(typeof then !== "function") then = null;
+    if(!unsDirty(id)){ if(unsOpen(id) || $(id).classList.contains("on")) UNS[id].close(); if(then) then(); return; }
+    var p = UNS[id], rec = p.rec() || {}, d = unsDialog(), names = unsChanged(id);
+    unsAsk = {id:id, then:then};
+    $("uns-what").innerHTML = "You changed " + (names.length ? "<b>" + names.slice(0, 4).map(esc).join(", ") + "</b>" + (names.length > 4 ? " and " + (names.length - 4) + " more" : "") : "this record") +
+      " on <b>" + esc(rec.company || rec.appNo || rec.leadNo || rec.no || "this record") + "</b> and haven\u2019t saved it.";
+    if(!d.open) d.showModal();
+    $("uns-save").focus();
+  }
+  /* any panel with changes not saved asks before then() goes ahead */
+  function unsGuard(then){
+    var id = ["drawer", "bill-drawer", "lead-drawer"].filter(unsDirty)[0];
+    if(!id){ then(); return; }
+    askUnsaved(id, function(){ unsGuard(then); });
+  }
+  document.addEventListener("click", function(ev){
+    var t = ev.target; if(!t || !t.closest || !unsAsk) return;
+    var go = t.closest("#uns-save") ? "save" : t.closest("#uns-discard") ? "discard" : t.closest("#uns-keep") ? "keep" : "";
+    if(!go) return;
+    ev.stopPropagation();
+    var a = unsAsk; unsAsk = null; $("uns-dlg").close();
+    if(go === "keep") return;
+    var p = UNS[a.id];
+    if(go === "save"){
+      var rec = p.rec();
+      if(a.id === "drawer" && rec) unsClosedIds[rec.id] = 1;   // the save mustn't open it again
+      p.doSave();   // its own message says what was saved
+    }
+    p.base = null; p.close();
+    if(a.then) a.then();
+  }, true);
+  window.addEventListener("beforeunload", function(ev){
+    if(["drawer", "bill-drawer", "lead-drawer"].some(unsDirty)){ ev.preventDefault(); ev.returnValue = ""; }
+  });
 
   function closeLeadDrawer(){
     $("lead-scrim").classList.remove("on");
@@ -6512,15 +6649,8 @@ a series deal is counted once, at its full amount.</div>
     $("ld-msg").innerHTML = "<b>Not saved yet.</b> Press Save to keep what you typed.";
     $("ld-msg").className = "savemsg err";
   }
-  function tryCloseLead(){
-    if(leadUnsaved()){ leadUnsavedSay(); $("ld-save").focus(); return; }
-    closeLeadDrawer();
-  }
-  function cancelLead(){
-    if(!leadUnsaved()){ closeLeadDrawer(); return; }
-    leadUnsavedSay();
-    armDangerButton($("ld-cancel"), "lead-cancel:" + currentLead.id, "Click Again to Discard", closeLeadDrawer);
-  }
+  function tryCloseLead(then){ askUnsaved("lead-drawer", typeof then === "function" ? then : null); }   // as a click handler it gets the click, not a next step
+  function cancelLead(){ askUnsaved("lead-drawer"); }
 
   function setLeadField(k, v){
     if(!currentLead) return;
@@ -6571,10 +6701,8 @@ a series deal is counted once, at its full amount.</div>
     if(after.forecast !== "" && after.forecast != null) after.forecast = Number(after.forecast) || "";
     var changed = changedLeadFields(before, after);
 
-    saveLead(after).then(function(){
-      $("ld-msg").textContent = "Saved"; $("ld-msg").className = "savemsg ok";
-      setTimeout(function(){ $("ld-msg").textContent = ""; }, 2600);
-    }, function(){ $("ld-msg").textContent = "Not saved"; $("ld-msg").className = "savemsg err"; });
+    saveState("lead-drawer", "saving");
+    saveLead(after).then(function(){ saveState("lead-drawer", "saved"); }, function(){ saveState("lead-drawer", "failed"); });
     if(fired.length) addLog(after.leadNo, fired.join("; ") + " (prospect)", whoAmI());
     currentLead = after;
 
@@ -6975,35 +7103,6 @@ a series deal is counted once, at its full amount.</div>
     });
   }
 
-  /* The unmatched-payment check starts when the portal's records do (CN-219, Jonna, Dec 5, 2026). The cutoff is
-     the earliest created or submitted date of any record in data/applications.json, archived ones included, worked
-     out from the records each time (never typed in). A paid order whose payment date (its first payment date, else
-     its order date) is before it came in before the portal kept records, so it can never have a record to match
-     (Xpanse 6189865, Dec 18, 2025). Only the "matches no record here" list skips it: matching, recording payments,
-     the Member 360 list and everything else that reads MISMO Money's file are unchanged. */
-  var REC_DATE_FIELDS = ["dateSubmitted", "submittedAt", "submittedDate", "createdAt", "createdDate", "created"];
-  function recordsStart(){
-    var first = "";
-    apps.forEach(function(a){
-      REC_DATE_FIELDS.forEach(function(k){
-        var d = String(a && a[k] || "").slice(0, 10);
-        if(/^\d{4}-\d{2}-\d{2}$/.test(d) && (!first || d < first)) first = d;
-      });
-    });
-    return first;
-  }
-  function orderPaidOn(g){
-    var d = g.firstDate || (g.dates || []).slice().sort()[0] || g.orderDate || "";
-    return String(d).slice(0, 10);
-  }
-  function beforeRecords(g, cutoff){
-    var d = orderPaidOn(g);
-    return !!(cutoff && d && d < cutoff);
-  }
-  function cutoffLine(cutoff){
-    return cutoff ? "Payments before " + fmtDate(cutoff) + " aren\u2019t checked: they came in before the portal kept records." : "";
-  }
-
   /* Work out what the files would change, without changing anything. byOrder is the
      per-order groups: from the dropped exports (groupOrders) or from MISMO Money's file
      (moneyGroups, October 23, 2026). */
@@ -7018,15 +7117,12 @@ a series deal is counted once, at its full amount.</div>
       if(inv && !byInvoice[inv]) byInvoice[inv] = a;
     });
 
-    var changes = [], notes = [], unmatched = [], matched = 0, usedPaid = {}, cutoff = recordsStart(), older = 0;
+    var changes = [], notes = [], unmatched = [], matched = 0, usedPaid = {};
 
     Object.keys(byOrder).sort().forEach(function(oid){
       var g = byOrder[oid], a = byInvoice[oid];
       if(!a){
-        if(looksLikeSponsorship(g) && !paidRecordFor(g, usedPaid)){
-          if(beforeRecords(g, cutoff)) older++;   // before the portal kept records (CN-219)
-          else unmatched.push(g);
-        }
+        if(looksLikeSponsorship(g) && !paidRecordFor(g, usedPaid)) unmatched.push(g);
         return;
       }
       matched++;
@@ -7093,7 +7189,7 @@ a series deal is counted once, at its full amount.</div>
     });
 
     return {changes:changes, notes:notes, unmatched:unmatched, matched:matched,
-            orders:Object.keys(byOrder).length, cutoff:cutoff, older:older};
+            orders:Object.keys(byOrder).length};
   }
 
   /* ---- MISMO Money (October 23, 2026) ----
@@ -7190,8 +7286,7 @@ a series deal is counted once, at its full amount.</div>
             '<td class="r num">' + esc(money(g.net)) + '</td>' +
             '<td class="hide-sm">' + esc(g.lastDate ? fmtDate(g.lastDate) : "—") + '</td>' +
             '<td class="hide-sm" style="font-size:12px;">' + esc(g.productList.join("; ")) + '</td></tr>';
-        }).join("") + '</tbody></table></div>' +
-        (p.cutoff ? '<p class="psub" style="margin-top:8px;">' + esc(cutoffLine(p.cutoff)) + '</p>' : '');
+        }).join("") + '</tbody></table></div>';
     }
 
     if(p.notes.length){
@@ -8348,7 +8443,7 @@ a series deal is counted once, at its full amount.</div>
     html += billEmailSection(kind, r);
     html += touchSection(r.company);
     html += billSect("Notes", spec.notes);
-    $("bd-body").innerHTML = html;
+    $("bd-body").innerHTML = html; unsBase("bill-drawer");
     $("bill-drawer").classList.add("on");
     $("bill-drawer").setAttribute("aria-hidden", "false");
   }
@@ -8414,10 +8509,8 @@ a series deal is counted once, at its full amount.</div>
     before = before || {};
     var after = collectBill();
     var fired = billRules(before, after);
-    saveBill(kind, after).then(function(){
-      $("bd-msg").textContent = "Saved"; $("bd-msg").className = "savemsg ok";
-      setTimeout(function(){ $("bd-msg").textContent = ""; }, 2600);
-    }, function(){ $("bd-msg").textContent = "Not saved"; $("bd-msg").className = "savemsg err"; });
+    saveState("bill-drawer", "saving");
+    saveBill(kind, after).then(function(){ saveState("bill-drawer", "saved"); }, function(){ saveState("bill-drawer", "failed"); });
     if(fired.length) addLog(after.no, fired.join("; "), whoAmI());
     billCur = after;
     openBill(kind, after.id);
@@ -8815,8 +8908,8 @@ a series deal is counted once, at its full amount.</div>
     if(arch) arch.addEventListener("change", function(){ billFilter[k].archived = arch.checked; renderBilling(); });
   });
 
-  $("bd-close").addEventListener("click", function(){ closeBill(); });
-  $("bd-cancel").addEventListener("click", function(){ closeBill(); });
+  $("bd-close").addEventListener("click", function(){ askUnsaved("bill-drawer"); });
+  $("bd-cancel").addEventListener("click", function(){ askUnsaved("bill-drawer"); });
   $("bd-save").addEventListener("click", saveBillDrawer);
 
   function showView(v){
@@ -8841,8 +8934,8 @@ a series deal is counted once, at its full amount.</div>
     document.querySelectorAll(".view").forEach(function(s){ s.classList.toggle("on", s.id === "view-"+v); });
     if(v !== "pipeline" && stageKey) closeStage();
     if(v !== "money" && $("imp").classList.contains("on")) closeImport();
-    if(v !== "leads" && v !== "flow" && $("lead-drawer").classList.contains("on")) closeLeadDrawer();
-    if(v !== "workgroup" && v !== "other" && v !== "flow" && $("bill-drawer").classList.contains("on")) closeBill();
+    if(v !== "leads" && v !== "flow" && $("lead-drawer").classList.contains("on")) askUnsaved("lead-drawer");
+    if(v !== "workgroup" && v !== "other" && v !== "flow" && $("bill-drawer").classList.contains("on")) askUnsaved("bill-drawer");
     if(v === "flow") renderFlow();
     if(v === "home") renderHome();
     if(v === "companies") renderCompanies();
@@ -8932,9 +9025,9 @@ a series deal is counted once, at its full amount.</div>
     }
   });
 
-  $("d-close").addEventListener("click", function(){ closeDrawer(); });
-  $("d-cancel").addEventListener("click", function(){ closeDrawer(); });
-  $("scrim").addEventListener("click", function(){ closeDrawer(); });
+  $("d-close").addEventListener("click", function(){ askUnsaved("drawer"); });
+  $("d-cancel").addEventListener("click", function(){ askUnsaved("drawer"); });
+  $("scrim").addEventListener("click", function(){ askUnsaved("drawer"); });
   $("d-save").addEventListener("click", doSave);
   $("s-close").addEventListener("click", closeStage);
   $("stage-scrim").addEventListener("click", closeStage);
@@ -8957,7 +9050,11 @@ a series deal is counted once, at its full amount.</div>
   /* Escape steps back one panel at a time: the record first, then the stage list. */
   document.addEventListener("keydown", function(e){
     if(e.key === "Escape"){
-      if($("drawer").classList.contains("on")) closeDrawer();
+      if($("uns-dlg") && $("uns-dlg").open) return;   // Escape in the pop-up is Keep Editing
+      /* the browser's own Escape would close the pop-up this opens the moment it opened */
+      if($("drawer").classList.contains("on") || $("bill-drawer").classList.contains("on") || $("lead-drawer").classList.contains("on")) e.preventDefault();
+      if($("drawer").classList.contains("on")) askUnsaved("drawer");
+      else if($("bill-drawer").classList.contains("on")) askUnsaved("bill-drawer");
       else if($("lead-drawer").classList.contains("on")) tryCloseLead();
       else if($("imp").classList.contains("on")) closeImport();
       else if($("stage").classList.contains("on")) closeStage();
@@ -10407,7 +10504,6 @@ a series deal is counted once, at its full amount.</div>
     b.innerHTML = "<b>MISMO Money has " + un.length + " sponsorship payment" + (un.length === 1 ? "" : "s") +
       " that match" + (un.length === 1 ? "es" : "") + " no record here.</b> Usually an order number missing from a record, " +
       "or a sponsor billed under another company name." +
-      (p.cutoff ? '<div style="margin-top:6px;font-size:12.5px;">' + esc(cutoffLine(p.cutoff)) + '</div>' : '') +
       '<div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;">' +
       '<button class="btn sm" type="button" id="money-review">See Them</button>' +
       '<button class="btn ghost sm" type="button" id="money-later">Not Now</button></div>';
@@ -12662,8 +12758,9 @@ a series deal is counted once, at its full amount.</div>
     el.classList.remove("docked"); document.body.appendChild(el);
     if(docked === elId){ docked = null; $("co-panel").classList.remove("docking"); if(coOpen) paintCompany(); }
   }
-  function closeDocked(){
-    if(docked === "drawer") closeDrawer(); else if(docked === "bill-drawer") closeBill(); else if(docked === "lead-drawer") tryCloseLead();
+  function closeDocked(then){
+    if(docked === "drawer" || docked === "bill-drawer" || docked === "lead-drawer") askUnsaved(docked, then);
+    else if(typeof then === "function") then();
   }
   var openDrawer0 = openDrawer; openDrawer = function(id, f){ openDrawer0(id, f); dockRec("drawer", findById(apps, id)); };
   var openBill0 = openBill; openBill = function(kind, id){ openBill0(kind, id); dockRec("bill-drawer", findById(billList(kind), id)); };
@@ -12672,9 +12769,11 @@ a series deal is counted once, at its full amount.</div>
   var closeBill0 = closeBill; closeBill = function(){ closeBill0(); if(docked === "bill-drawer") undockEl("bill-drawer"); };
   var closeLead0 = closeLeadDrawer; closeLeadDrawer = function(){ closeLead0(); if(docked === "lead-drawer") undockEl("lead-drawer"); };
   var closeCompany0 = closeCompany; closeCompany = function(){
-    if(docked){ closeDocked(); if(docked) return; }   // unsaved prospect changes: its own question decides
+    if(docked){ closeDocked(function(){ closeCompany0(); }); return; }   // changes not saved: the pop-up decides
     closeCompany0();
   };
+  /* opening another company with changes not saved asks first */
+  var openCompany1 = openCompany; openCompany = function(key, tab){ unsGuard(function(){ openCompany1(key, tab); }); };
   document.addEventListener("click", function(ev){ if(ev.target && ev.target.closest && ev.target.closest("#cp-dockback")) closeDocked(); });
   /* The browser's Back button (CN-033, Nov 25, 2026). The shared /assets/back.js makes each change of page in
      the left menu a Back step (it follows aria-current on #tabband), and Back first closes the open panel, one at a
@@ -12684,8 +12783,8 @@ a series deal is counted once, at its full amount.</div>
     var bkOn = function(id){ var el = $(id); return !!el && el.classList.contains("on"); };
     MismoBack.layer({ isOpen: function(){ return bkOn("stage"); },        close: function(){ closeStage(); } });
     MismoBack.layer({ isOpen: function(){ return bkOn("co-panel"); },     close: function(){ closeCompany(); } });
-    MismoBack.layer({ isOpen: function(){ return bkOn("drawer"); },       close: function(){ closeDrawer(); } });
-    MismoBack.layer({ isOpen: function(){ return bkOn("bill-drawer"); },  close: function(){ closeBill(); } });
+    MismoBack.layer({ isOpen: function(){ return bkOn("drawer"); },       close: function(){ askUnsaved("drawer"); } });
+    MismoBack.layer({ isOpen: function(){ return bkOn("bill-drawer"); },  close: function(){ askUnsaved("bill-drawer"); } });
     MismoBack.layer({ isOpen: function(){ return bkOn("lead-drawer"); },  close: function(){ tryCloseLead(); } });
     MismoBack.layer({ isOpen: function(){ return bkOn("imp"); },          close: function(){ closeImport(); } });
     MismoBack.layer({ isOpen: function(){ return bkOn("pimp"); },         close: function(){ closeProspectImport(); } });
@@ -13412,9 +13511,7 @@ a series deal is counted once, at its full amount.</div>
         else if(f.info){ lv = "info"; note = ""; }
         else if(!at && f.waiting){ lv = "info"; note = f.waiting; }
         else { var a = hlAge(at); lv = !at ? "bad" : a > f.bad ? "bad" : a > f.late ? "warn" : "ok"; note = !at ? "Couldn't be read" : lv === "bad" ? "Hasn't updated in " + Math.floor(a) + " days" : lv === "warn" ? "Running late" : "On time";  rep = lv === "bad" && at ? "Hasn't updated in more than " + f.bad + " days" : ""; }
-        /* CN-219: the unmatched-payment check's cutoff, under MISMO Money Payments */
-        var what = f.what; if(f.key === "money" && appsLoaded && recordsStart()) what += ". " + cutoffLine(recordsStart()).replace(/\.$/, "");
-        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:what, when:at, every:f.every, level:lv, note:note, repNote:rep, feed:true,
+        rows.push({grp:"feeds", key:"feed-" + f.key, name:f.name, what:f.what, when:at, every:f.every, level:lv, note:note, repNote:rep, feed:true,
           fix:r.no ? "Usually clears on the next check; if it stays, the file may have moved or the relay may be down" : f.fix || ""});
       });
       /* applications the intake flow saved that nobody's portal has taken in yet */
@@ -13503,7 +13600,6 @@ a series deal is counted once, at its full amount.</div>
       R.push({name:name, ok:!err && JSON.stringify(got) === JSON.stringify(want), got:err ? "error: " + err : JSON.stringify(got), want:JSON.stringify(want)}); };
     var yr = today().getFullYear() + 1;
     ck("A company's name matches with or without Inc., LLC or The", function(){ return [companyKey("The Northwind Lending, Inc."), companyKey("Northwind Lending LLC")]; }, [companyKey("Northwind Lending"), companyKey("Northwind Lending")]);
-    ck("A paid order from before the portal's first record isn't checked for a record (CN-219)", function(){ return [beforeRecords({firstDate:"2025-12-18"}, "2026-07-10"), beforeRecords({firstDate:"2026-07-10"}, "2026-07-10"), beforeRecords({dates:[], orderDate:"2026-01-02"}, "2026-07-10"), beforeRecords({firstDate:"2025-12-18"}, "")]; }, [true, false, true, false]);
     ck("A " + yr + " Series counts a third at each of the three summits", function(){ var s = sharesOf({event:yr + " Series"}); return [s.length, Math.round(s.reduce(function(n, x){ return n + x.share; }, 0) * 1000) / 1000]; }, [3, 1]);
     ck("One summit counts in full at that summit", function(){ var s = sharesOf({event:"Spring " + yr}); return s.map(function(x){ return [x.summit, x.share]; }); }, [["Spring " + yr, 1]]);
     ck("An old prospect stage (New Lead) reads as Lead", function(){ return leadStage({status:"New Lead"}); }, "Lead");

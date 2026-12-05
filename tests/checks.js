@@ -711,10 +711,34 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const kept = mt.map(f => (f && f.docs && f.docs[m3.tp]) || null).filter(Boolean)[0];
     expect(kept && /A question about our sponsorship/.test(kept.text), 'the picked email\'s whole text was not kept: ' + JSON.stringify(kept));
     expect(!(m3.m && m3.m.body), 'the picked email\'s text was left in the mailbox file too');
+    /* a picture from someone's email signature is not the company's logo (December 4, 2026: MISMO's logo
+       from Amy's signature, "Outlook-Logo<line break>Desc.png", replaced AmeriHome's) */
+    expect(!m3.logoSaved, 'a signature picture became ' + m3.coName + '\'s logo: ' + m3.logoSaved);
+    const ctLogo = await P(portal, () => window.__practice.file('logo-co-contosomortgage'));
+    expect(!ctLogo || !/^Outlook-/.test(ctLogo.name || ''), 'Contoso\'s logo is now the signature picture');
     await openRec('app-t-paid'); await portal.waitForTimeout(500);
     const dr = await P(portal, () => document.getElementById('drawer').innerText);
     expect(/Badge artwork/.test(dr), 'the sponsor\'s record does not show its emails');
     await P(portal, () => document.getElementById('d-close').click());
+  });
+
+  /* a record from the 2026 season sheet has no submitted date, and saving it doesn't give it today's
+     (December 4, 2026: renaming AN00040's company stamped it submitted Dec 4) */
+  await check('saving an older record with no submitted date leaves the date empty', async () => {
+    const was = (await fileOf('applications')).docs['app-t-custom'].dateSubmitted;
+    await P(portal, () => window.__practice.write('applications', d => { delete d.docs['app-t-custom'].dateSubmitted; }));
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);   // the portal reads its files every 2 minutes
+    await openRec('app-t-custom'); await portal.waitForTimeout(400);
+    const sub = await P(portal, () => document.getElementById('d-sub').textContent);
+    expect(!/\d{4}/.test(sub.split('submitted')[1] || ''), 'the open record still has a submitted date, so this check can\'t tell: ' + sub);
+    await portal.fill('#x-statusNotes', 'Saved in the date check');
+    await portal.click('#d-save'); await portal.waitForTimeout(2000);
+    const a = (await fileOf('applications')).docs['app-t-custom'];
+    expect(a.statusNotes === 'Saved in the date check', 'the record was not saved');
+    expect(!a.dateSubmitted, 'saving an older record stamped it submitted ' + a.dateSubmitted);
+    await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) c.click(); });
+    await P(portal, w => window.__practice.write('applications', d => { d.docs['app-t-custom'].dateSubmitted = w; }), was);
+    await portal.reload({ waitUntil: 'load' }); await portal.waitForTimeout(4000);
   });
 
   /* ---- companies, like Member 360 (November 18, 2026) ---- */

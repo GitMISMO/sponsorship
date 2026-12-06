@@ -2425,6 +2425,7 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
             <li>The boxes across the top count changes, touchpoints, forwarded emails and people for the period picked. The dark band shows the last 14 days, <b>Who Did What</b> and the <b>Kind of Work</b>. Select a box, a name or a kind to see just those, or use the search, Who, What and When filters. A company name opens its card.</li>
             <li><b>System Health</b> (under Help, for Jonna only) shows whether everything feeding and leaving the portal is working: MISMO Money payments, applications from the prospectus and whether they were taken in, the mismosponsor@ mailbox, the Registration Desk, the Summit HQ agenda and MISMO Media; the price list and the Sponsorship Requests list check; the Team Emails flow and any failed emails; failed saves; whether the records files are there; GitHub&rsquo;s hourly limit; how full the data files are; the hourly robot; and <b>Rule Checks</b>, made-up examples run through the portal&rsquo;s own code plus checks on the records (no duplicate numbers, every application has a company).</li>
             <li>Every open copy of the portal checks every 30 minutes, and the robot every hour. A red number on System Health in the menu means something needs a look; each Problem or Warning line says what&rsquo;s wrong, since when, and what fixes it. Nothing is emailed from it. Each check also goes to the Failure Watcher, which emails Jonna only when she needs to approve or do something, plus one Morning Summary; it also picks up the GitHub health check every morning at 8 am ET if that fails.</li>
+            <li><b>Storage:</b> the save relay takes files up to 1 MB. Any data file over 70% of that (716,800 bytes) is a Problem here, naming the file and its size, and the GitHub health check at 8 am ET fails on it too (it looks at every file in sponsorship-data&rsquo;s data folder, invoices and logos included), so the Failure Watcher hears about it long before a save could fail. The activity log and email text already go into one file per month.</li>
             <li>Problems in the background (a flow, a feed from another system, GitHub&rsquo;s hourly limit, the list check, storage) never pop up on the screens the team works in; they show here instead. Messages about your own change stay: if a save doesn&rsquo;t go through, or waits a few minutes and then saves by itself, the page tells you.</li>
             <li>When a newer version of the portal is published, a bar at the top asks you to reload, so nobody keeps working in an old copy.</li>
           </ul>
@@ -2467,7 +2468,7 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
             <li><b>Its records:</b> GitHub, GitMISMO/sponsorship-data (private). That&rsquo;s applications, prospects, workgroup sponsorships, other sponsorships and their types (settings), the emails logged from mismosponsor@ (mailin, touchpoints and the monthly mailtext files), the email requests and the payments file MISMO Money writes, which the portal only reads. The old AI webinar file (webinars) is kept as it was.</li>
             <li><b>System Health:</b> its last shared check and any failed saves are kept in data/health.json in GitMISMO/sponsorship-data.</li>
             <li><b>The list Member 360 reads:</b> data/feed-member360.json in GitMISMO/sponsorship-data, read through the save relay (sponsorship/data/feed-member360) with each Member 360 user&rsquo;s own sign-in. GitHub writes it (the workflow <b>Member 360 Feed</b> in GitMISMO/sponsorship-data, running tools/member360-feed.js from GitMISMO/sponsorship); nobody edits it by hand.</li>
-            <li><b>The website&rsquo;s sponsor list:</b> whenever a sponsor record, a status or a logo is saved, the workflow <b>Website Sponsor Signal</b> in GitMISMO/sponsorship-data tells the website&rsquo;s Summit Sponsor Feed (GitMISMO.github.io) to run, so the change shows on the website within a few minutes; the feed&rsquo;s hourly run is the backup. It uses the secret WEBSITE_DISPATCH_TOKEN in GitMISMO/sponsorship-data, and never holds up a save.</li>
+            <li><b>The website&rsquo;s sponsor list:</b> whenever a sponsor record, a status or a logo is saved, the workflow <b>Website Sponsor Signal</b> in GitMISMO/sponsorship-data tells the website&rsquo;s Summit Sponsor Feed (GitMISMO.github.io) to run, so the change shows on the website within a few minutes; the feed&rsquo;s scheduled runs are the backup. It uses the secret WEBSITE_DISPATCH_TOKEN in GitMISMO/sponsorship-data, and never holds up a save.</li>
             <li><b>The mismosponsor@ mailbox:</b> the Power Automate flow <b>Sponsorship - mismosponsor Mailbox</b> on Jonna&rsquo;s account adds each email to the mailin file. An image attached as a logo (its file name says logo, or the subject does) is saved too, and becomes the company&rsquo;s logo once the email is matched, so the website shows it within a few minutes (within the hour at the latest).</li>
             <li><b>The prospectus:</b> GitHub, GitMISMO/Sponsorship-Prospectus.</li>
             <li><b>SharePoint, MISMO Summits site:</b> the Sponsorship Requests list and the Sponsor Logos library.</li>
@@ -9001,7 +9002,7 @@ a series deal is counted once, at its full amount.</div>
         lab.classList.remove("busy");
         applySettings(Object.assign({}, settingsDoc || {}, {mymismo:next})); paintPublish();
         addLog("", (on ? "published on MyMISMO: " : "taken off MyMISMO: ") + nm, whoAmI());
-        toast((on ? "It shows in" : "It leaves") + " the MyMISMO app the next time the website\u2019s sponsor update runs (every 10 minutes on weekdays).", "", (on ? "Publishing \u2014 " : "Unpublishing \u2014 ") + nm);
+        toast((on ? "It shows in" : "It leaves") + " the MyMISMO app the next time the website\u2019s sponsor update runs (within a few minutes on weekdays, once a morning on weekends).", "", (on ? "Publishing \u2014 " : "Unpublishing \u2014 ") + nm);
       }, function(){
         lab.classList.remove("busy"); box.checked = !on; paintPublish();
         toast("Please try again.", "warn", "It could not be saved");
@@ -13570,11 +13571,15 @@ a series deal is counted once, at its full amount.</div>
         level:rlOn || rlRecent ? "warn" : "ok", repNote:rlOn ? "Reached; refreshes are paused for now" : rlRecent ? "Reached, now over" : "", note:rlOn ? "Reached; refreshes paused until " + new Date(RL.until).toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"}) : rlRecent ? "Reached, now over" : "Not reached",
         fix:"Nothing to do for one pause; if it happens every day, an app is reading too often"});
       return hlStorage().then(function(st){
+        /* the storage watch (CN-278, December 6, 2026): any file over 70% of the relay's 1 MB limit (716,800 bytes) is a
+           Problem, named with its size, so it reaches the Failure Watcher well before a save could fail */
         var top = st && st.files && st.files[0];
-        if(top){ var pct = Math.round(top.len / 940000 * 100);
-          rows.push({grp:"saves", key:"storage", name:"Storage", what:"Biggest data file against the relay's 1 MB save limit", when:st.at, every:"Every 6 hours",
-            level:pct >= 90 ? "bad" : pct >= 75 ? "warn" : "ok", note:top.n + " is " + pct + "% full",
-            fix:"Move old entries of " + top.n + " into a monthly file, as the activity log does"}); }
+        if(top){ var over = st.files.filter(function(f){ return f.len > HL_STORE_MAX; });
+          rows.push({grp:"saves", key:"storage", name:"Storage", what:"Every data file against 70% of the relay's 1 MB save limit (716,800 bytes)", when:st.at, every:"Every 6 hours",
+            level:over.length ? "bad" : "ok",
+            note:over.length ? over.map(function(f){ return "data/" + f.n + ".json is " + f.len.toLocaleString("en-US") + " bytes"; }).join("; ") + " (over 716,800)"
+                             : "Biggest: data/" + top.n + ".json, " + hlPct(top.len) + "% of 1 MB",
+            fix:"Move old entries of " + (over[0] || top).n + " into a monthly file, as the activity log does"}); }
       });
     }).then(function(){
       /* the robot, and rule checks */
@@ -13591,10 +13596,14 @@ a series deal is counted once, at its full amount.</div>
     }).then(function(){ HL.busy = false; hlPaint(); return HL.rows; }, function(e){ HL.busy = false; console.error("health", e); hlPaint(); return HL.rows; });
   }
   var HL_FILES = ["applications", "leads", "log", "outbox", "outbox-sent", "inbox", "inbox-taken", "touchpoints", "mailin", "plans", "companies", "workgroups", "others", "settings", "health"];
+  var HL_STORE_MAX = 716800;   /* 70% of the relay's 1 MB (CN-278) */
+  function hlPct(len){ return Math.round(len / 1048576 * 100); }
   function hlStorage(){
     var st = HL.store || {};
-    if(!hlIsAdmin() || (st.at && hlAge(st.at) * 24 < 6)) return Promise.resolve(st.at ? st : null);
-    return Promise.all(HL_FILES.map(function(n){ return db.once(n).then(function(d){ return {n:n, len:d ? JSON.stringify(d).length : 0}; }, function(){ return {n:n, len:0}; }); }))
+    if((!hlIsAdmin() && !/robot/i.test(whoAmI())) || (st.at && hlAge(st.at) * 24 < 6)) return Promise.resolve(st.at ? st : null);
+    /* this month's activity log and email text too: they are the files that grow */
+    var names = HL_FILES.concat([logMonth(), mailTextFile()]);
+    return Promise.all(names.map(function(n){ return db.once(n).then(function(d){ return {n:n, len:d ? new Blob([JSON.stringify(d)]).size : 0}; }, function(){ return {n:n, len:0}; }); }))
       .then(function(out){ out.sort(function(a, b){ return b.len - a.len; }); HL.store = {at:new Date().toISOString(), files:out}; return HL.store; });
   }
   /* made-up examples through the same code the team uses, and checks on the data itself */
@@ -13685,12 +13694,12 @@ a series deal is counted once, at its full amount.</div>
     var card = function(id, title, g, foot){ $(id).innerHTML = '<h2>' + title + '</h2>' + rows.filter(function(r){ return r.grp === g; }).map(row).join("") + (foot ? '<div class="hl-foot">' + foot + '</div>' : ''); };
     card("hl-feeds", "Data Feeds", "feeds", "Gray dots are feeds that only change when something happens, so they never show late.");
     card("hl-email", "Email", "email", "");
-    card("hl-saves", "Saves and Storage", "saves", HL.store && HL.store.files ? "Data files against the 1 MB save limit: " + HL.store.files.slice(0, 6).map(function(f){ return esc(f.n) + " " + Math.round(f.len / 940000 * 100) + "%"; }).join(" · ") : "");
+    card("hl-saves", "Saves and Storage", "saves", HL.store && HL.store.files ? "Data files against the 1 MB save limit (a Problem over 70%): " + HL.store.files.slice(0, 6).map(function(f){ return esc(f.n) + " " + hlPct(f.len) + "%"; }).join(" · ") : "");
     $("hl-checks").innerHTML = '<h2>Checks</h2>' + rows.filter(function(r){ return r.grp === "checks"; }).map(row).join("") +
       '<div class="hl-r"><div class="hl-d ' + (hlAge(hm.checkedAt) * 24 < 2 ? "ok" : "warn") + '"></div><div><div class="hl-n">Last Shared Check</div><div class="hl-w">Saved by whoever had the portal open, or the robot</div><div class="hl-t">' +
         (hm.checkedAt ? esc(hlWhen(hm.checkedAt)) + (hm.checkedBy ? " · " + esc(hm.checkedBy) : "") : "None yet") + '</div></div><div class="hl-s info"></div></div>' +
       '<div class="hl-r"><div class="hl-d ' + (VER.newer ? "warn" : "ok") + '"></div><div><div class="hl-n">This Page</div><div class="hl-w">' + esc(verText() || "Version not read yet") + '</div></div><div class="hl-s ' + (VER.newer ? "warn" : "ok") + '">' + (VER.newer ? "Newer version out" : "Up to date") + '</div></div>' +
-      '<div class="hl-foot">Nothing is emailed from this page. Each shared check also goes to the Failure Watcher (data/health-report.json), which emails you only when you need to approve or do something, plus one Morning Summary. The GitHub health check runs every morning at 8 am ET (prospectuses, the Availability and Intake flows, Team Emails, MISMO Money); if it fails, the Failure Watcher picks that up too.</div>';
+      '<div class="hl-foot">Nothing is emailed from this page. Each shared check also goes to the Failure Watcher (data/health-report.json), which emails you only when you need to approve or do something, plus one Morning Summary. The GitHub health check runs every morning at 8 am ET (prospectuses, the Availability and Intake flows, Team Emails, MISMO Money, storage); if it fails, the Failure Watcher picks that up too.</div>';
     var R = HL.checks || [], rb = R.filter(function(x){ return !x.ok; }).length;
     $("hl-rules").innerHTML = '<h2>Rule Checks <span class="hl-sub">' + (R.length ? (rb ? rb + " of " + R.length + " failing" : "All " + R.length + " pass") : "") + '</span></h2><div class="hl-cg">' +
       R.map(function(x){ return '<div class="hl-c"><div class="hl-d ' + (x.ok ? "ok" : "bad") + '"></div><div>' + esc(x.name) + (x.ok ? "" : '<div class="x">Expected ' + esc(x.want) + ', got ' + esc(x.got) + '</div>') + '</div></div>'; }).join("") + '</div>';
@@ -13700,7 +13709,7 @@ a series deal is counted once, at its full amount.</div>
     b.disabled = true; b.textContent = "Checking…"; HL.store = null;
     hlCheck().then(function(){ b.disabled = false; b.textContent = "Check Now"; });
   });
-  window.__health = {paint: hlPaint, check: hlCheck, isJonna: function(){ return hlIsJonna(); }};   // for the checks (CN-120)
+  window.__health = {paint: hlPaint, check: hlCheck, isJonna: function(){ return hlIsJonna(); }, restore: function(){ HL.store = null; }};   // for the checks (CN-120; restore, CN-278)
   function hlStart(){
     db.collection("health").onSnapshot(function(snap){
       var errs = [];

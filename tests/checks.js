@@ -13,6 +13,24 @@
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 
+/* Date-proof (CN-278, December 6, 2026): no check may depend on today's date. To prove it, run them with the
+   clock set to another day, for example a month-end and December 31:
+       CHECK_CLOCK=2026-11-30T15:00:00 node checks.js ...
+       CHECK_CLOCK=2026-12-31T15:00:00 node checks.js ...
+   The clock starts at that moment and runs on from there, both here and in every page the checks open. */
+const CLOCK = process.env.CHECK_CLOCK ? new Date(process.env.CHECK_CLOCK) : null;
+if (process.env.CHECK_CLOCK && isNaN(CLOCK)) { console.log('CHECK_CLOCK is not a date: ' + process.env.CHECK_CLOCK); process.exit(1); }
+const SHIFT = CLOCK ? CLOCK.getTime() - Date.now() : 0;
+if (CLOCK) {
+  const RealDate = Date, shift = SHIFT;
+  class ShiftedDate extends RealDate {
+    constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); }
+    static now() { return RealDate.now() + shift; }
+  }
+  global.Date = ShiftedDate;
+  console.log('Clock set to ' + CLOCK.toString());
+}
+
 const PORTAL = path.resolve(__dirname, '..');
 const PROS = path.resolve(process.argv[2] || path.join(PORTAL, '..', 'Sponsorship-Prospectus'));
 const HAVE_PROS = fs.existsSync(path.join(PROS, 'index.html'));
@@ -90,6 +108,23 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     if (r.ok) HOLIDAY_JS = await r.text();
   } catch (e) {}
   browser = await chromium.launch();
+  if (CLOCK) {
+    /* every page the checks open (and every reload) is moved by the same amount, so its clock agrees with this one;
+       timers run as usual */
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async o => {
+      const c = await newContext(o);
+      await c.addInitScript(shift => {
+        const RealDate = Date;
+        class ShiftedDate extends RealDate {
+          constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); }
+          static now() { return RealDate.now() + shift; }
+        }
+        window.Date = ShiftedDate;
+      }, SHIFT);
+      return c;
+    };
+  }
 
   if (HAVE_PROS) {
     console.log('\nPrice list (Sponsorship-Prospectus/catalog.json)');
@@ -1343,6 +1378,17 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const fs1 = rep2.problems.find(p => p.key === 'saves-failed'), fs0 = rep.problems.find(p => p.key === 'saves-failed');
     expect(!fs0 || !fs1 || fs0.since === fs1.since, 'the same problem got a new since date from one check to the next');
     expect(await P(portal, () => /Failure Watcher/.test(document.getElementById('hl-checks').innerText)), 'System Health does not say its problems go to the Failure Watcher');
+  });
+  await check('a data file over 70% of the relay\'s 1 MB limit is a Problem on System Health and in the health report, by name and size (CN-278)', async () => {
+    const st0 = await P(portal, () => { window.__health.restore(); return window.__health.check().then(r => (r || []).find(x => x.key === 'storage')); });
+    expect(st0 && st0.level === 'ok' && /% of 1 MB/.test(st0.note), 'the Storage line is missing or not fine with the practice data: ' + JSON.stringify(st0));
+    await P(portal, () => window.__practice.write('touchpoints', d => { d.padding = 'x'.repeat(720000); }));
+    const st = await P(portal, () => { window.__health.restore(); return window.__health.check().then(r => (r || []).find(x => x.key === 'storage')); });
+    expect(st && st.level === 'bad' && /data\/touchpoints\.json is 7\d\d,\d{3} bytes/.test(st.note), 'a 720,000-byte file is not a Problem naming it and its size: ' + JSON.stringify(st));
+    const rep = await fileOf('health-report');
+    expect(rep.problems.some(p => p.key === 'storage' && p.level === 'red' && /touchpoints/.test(p.note)), 'the storage Problem is not in data/health-report.json: ' + JSON.stringify(rep.problems).slice(0, 300));
+    await P(portal, () => window.__practice.write('touchpoints', d => { delete d.padding; }));
+    await P(portal, () => { window.__health.restore(); return window.__health.check(); });
   });
   await check('payment reminders start only from the record, with the invoice attached, and can be stopped', async () => {
     let ob = ((await fileOf('outbox')) || {docs: {}}).docs || {};

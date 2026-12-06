@@ -11,6 +11,8 @@
      - Team Emails flow: every email the portal queued more than 30 minutes ago has been sent.
      - MISMO Money: its payments file has been updated in the last four days (weekends included).
      - The public pages and the price list load.
+     - Storage (CN-278, Dec 6, 2026): every file in sponsorship-data's data folder is under 70% of the save
+       relay's 1 MB limit (716,800 bytes); one over it fails the run, naming the file and its size.
    The flow addresses are read from the live prospectus, so this follows any change to them.
    Reading the portal's records needs SPONSORSHIP_DATA_TOKEN (read access is enough). */
 const fs = require('fs');
@@ -19,6 +21,7 @@ const SITE = 'https://resources.mismo.org';
 const GH = 'https://api.github.com/repos/GitMISMO/sponsorship-data';
 const token = process.env.SPONSORSHIP_DATA_TOKEN;
 const force = !!process.env.HEALTH_NOW;
+const STORE_MAX = 716800;   // 70% of the save relay's 1 MB (CN-278)
 
 const results = [];
 function ok(name, detail) { results.push({ ok: true, name, detail }); console.log('  OK   ' + name + (detail ? ' (' + detail + ')' : '')); }
@@ -92,6 +95,16 @@ async function dataFile(name) {
       stuck.map(o => o.queuedAt).sort()[0].slice(0, 16).replace('T', ' ') + ' UTC (' +
       stuck.slice(0, 5).map(o => (o.kind || 'email') + ' for ' + (o.company || o.appNo)).join('; ') + ')');
     return 'nothing waiting';
+  });
+  await check('Every data file is under 70% of the relay\'s 1 MB limit', async () => {
+    const r = await timed(GH + '/contents/data?ref=main', { headers: {
+      'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'User-Agent': 'sponsorship-health' } });
+    if (!r.ok) throw new Error('could not list the data folder (' + r.status + ')');
+    const files = (await r.json()).filter(f => f && f.type === 'file').sort((a, b) => b.size - a.size);
+    const over = files.filter(f => f.size > STORE_MAX);
+    if (over.length) throw new Error(over.map(f => 'data/' + f.name + ' is ' + f.size.toLocaleString('en-US') + ' bytes').join('; ') +
+      ' (the limit to stay under is 716,800, 70% of 1 MB). Move its old entries into a monthly file, as the activity log does');
+    return files.length ? 'biggest data/' + files[0].name + ', ' + files[0].size.toLocaleString('en-US') + ' bytes' : 'no files';
   });
   await check('MISMO Money payments are up to date', async () => {
     const m = await dataFile('mismo-money-paid');

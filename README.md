@@ -16,6 +16,25 @@ The public prospectuses that feed it are in the Sponsorship-Prospectus repo.
 | `tests/background.js` | Opens the portal every hour, so its background work happens without anyone opening it (see below). |
 | `tools/member360-feed.js` | Makes the read-only list Member 360 reads (see below). Checked by `tests/feed-check.js` (part of the checks). |
 
+## Storage watch, date-proof checks and job keys (CN-278, December 6, 2026)
+
+Approved by Jonna (recommendations 2, 6 and 7 of the Dec 6 analysis):
+
+- **Job keys.** Already in place: Checks and Publish and sponsorship-data's Member 360 Feed read and write only their
+  own repository and use GitHub's own key. The Website Sponsor Signal keeps `WEBSITE_DISPATCH_TOKEN` (it starts a job
+  in GitMISMO.github.io), and the hourly robot lives in GitMISMO.github.io and saves into sponsorship-data, so it keeps
+  `SPONSOR_DATA_TOKEN`.
+- **Storage watch.** Any data file over 70% of the relay's 1 MB (716,800 bytes, `HL_STORE_MAX`) is a red Storage
+  Problem on System Health naming the file and its size, so it goes into `data/health-report.json` for the Failure
+  Watcher. It measures the files in `HL_FILES` plus this month's `log-YYYY-MM` and `mailtext-YYYY-MM`, every 6 hours,
+  for admins and the robot. `tests/health.js` (the 8 am robot run) lists every file in the data folder (invoice PDFs and
+  logos included) and fails the run on one over the limit. The activity log and the email text were already one file
+  per month; `log.json` keeps only the latest 300 entries and mailin trims after 60 days.
+- **Date-proof checks.** `CHECK_CLOCK=2026-12-31T15:00:00 node checks.js ...` runs every check with the clock moved
+  to that moment, in the checks and in every page they open (each page's `Date` is moved by the same amount; timers
+  run as usual). Run it at a month-end and at Dec 31 after a change that touches dates. `tests/feed-check.js` has its own
+  fixed clock.
+
 ## The page safety list, and publishing only after the checks pass (CN-229, December 6, 2026)
 
 Approved by Jonna (To Rock Solid items spon-csp and spon-gate):
@@ -443,11 +462,12 @@ The checks use a made-up copy of that list in `tests/fixtures/sponsors/`.
 Whenever a save changes `data/applications.json` (a sponsor record or a status change) or a `data/logo-*.json`
 copy, the sponsorship-data workflow **Website Sponsor Signal** (`.github/workflows/website-sponsor-signal.yml`)
 sends `repository_dispatch` `sponsor-data-changed` to GitMISMO.github.io, which starts its Summit Sponsor Feed, so
-the website shows the change within a few minutes. The feed's hourly run stays as the backup. The workflow runs after
+the website shows the change within a few minutes. On weekdays (about 7 AM to 7 PM Eastern) the feed also watches
+sponsorship-data every 2 minutes (CN-126), and its scheduled runs stay as the backup. The workflow runs after
 the save is on GitHub, so it never blocks or undoes a save. It uses the sponsorship-data repository secret
-`WEBSITE_DISPATCH_TOKEN` (a fine-grained token for GitMISMO/GitMISMO.github.io only, Contents: Read and write). Until
-that secret is set, each run passes with a note in its summary; a token that has expired or can't reach the site makes
-the run fail, which the Failure Watcher reports.
+`WEBSITE_DISPATCH_TOKEN` (a fine-grained token for GitMISMO/GitMISMO.github.io only, Contents: Read and write; live
+since Dec 1, 2026, expires Dec 2, 2027). A token that has expired or can't reach the site makes the run fail, which the
+Failure Watcher reports.
 
 ## Activity history
 
@@ -513,8 +533,9 @@ A first read that meets it waits too, rather than showing "Couldn't finish". In 
 `__practice.rateLimitNext(file, times, method, retryAfter)` forces the answer; the checks use it.
 
 The GitHub jobs: the hourly robot's schedule is in the site repo (7 am to 7 pm Eastern, needed for intake and
-payments); sponsorship-data's Member 360 Feed and Website Sponsor Signal run on changes plus once a day and use
-GitHub's own job key, not a MISMOGH key. None needed changing.
+payments); sponsorship-data's Member 360 Feed runs on changes plus once a day with GitHub's own job key, and the
+Website Sponsor Signal runs only on changes, with WEBSITE_DISPATCH_TOKEN (it starts a job in another repository, which
+GitHub's own key can't). None needed changing.
 
 ## Background work
 

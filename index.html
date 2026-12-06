@@ -10,6 +10,10 @@
 <html lang="en" data-rs-gate>
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://resources.mismo.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://resources.mismo.org https://rgvdi67cg27o5kcmiytcqbqnrm0hmztx.lambda-url.us-east-1.on.aws https://*.environment.api.powerplatform.com; frame-src 'self' blob:; object-src 'none'; worker-src 'self' blob:; base-uri 'self'; form-action 'self'">
+<!-- Page safety list (CN-229): the only places this page may load code from or send data to (the save relay, the
+     prospectus's Availability flow, Google Fonts and resources.mismo.org itself). Add a new place here in the same
+     change that starts using it; tests/checks.js fails without it. -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="/sponsorship/practice.js"></script>
 <script src="/assets/session.js"></script>

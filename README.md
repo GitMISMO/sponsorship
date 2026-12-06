@@ -12,9 +12,28 @@ The public prospectuses that feed it are in the Sponsorship-Prospectus repo.
 | `tests/checks.js` | Automated checks of the portal and all the prospectuses. |
 | `tests/fixtures/` | Made-up copies of other systems' files the checks read (the website's sponsor list). |
 | `tests/apply-catalog.js` | Carries the price list onto every page (see below). |
-| `.github/workflows/checks.yml` | Runs the checks on GitHub after every change and every Monday. |
+| `.github/workflows/checks.yml` | Checks and Publish: runs the checks on GitHub after every change and every Monday, and puts a change on main live only when every check passes (see below). |
 | `tests/background.js` | Opens the portal every hour, so its background work happens without anyone opening it (see below). |
 | `tools/member360-feed.js` | Makes the read-only list Member 360 reads (see below). Checked by `tests/feed-check.js` (part of the checks). |
+
+## The page safety list, and publishing only after the checks pass (CN-229, December 6, 2026)
+
+Approved by Jonna (To Rock Solid items spon-csp and spon-gate):
+
+- **Page safety list.** `index.html` has a Content-Security-Policy at the top of `<head>`: the page may load code only
+  from resources.mismo.org (and its own inline scripts), and may send or read data only from resources.mismo.org, the
+  save relay and the prospectus's Availability flow (Power Automate). Fonts come from Google Fonts. An injected script
+  can't load code from anywhere else or send records anywhere else. If a change starts using a new place, add it to
+  the list in the same change. The check "the page safety list ... (CN-229)" in `tests/checks.js` fails if the list is
+  missing, comes after a script, lets the page reach anywhere, or blocks anything the portal does in practice.
+- **Publish only after the checks pass.** Checks and Publish packages and publishes the page only after every check
+  passed. It takes over once GitHub Pages' source is GitHub Actions (Settings > Pages > Source); until then GitHub
+  still puts main live by itself, the publish jobs are skipped, and each run shows a warning saying so (the key the
+  Claude sessions use can't change that setting, so Jonna switches it). Once switched, a push to main runs Checks and
+  Publish and the page goes live only when every check passed. If one fails, nothing is published
+  and resources.mismo.org/sponsorship/ stays as it was until a change passes. To publish again without a change, run
+  Checks and Publish from the Actions tab (Run workflow). A commit marked `[skip ci]` runs no checks, so it is not
+  published until the next change; use it only for notes (README, CHANGELOG).
 
 ## Background problems go on System Health, not on screen (CN-120, November 30, 2026)
 
@@ -539,8 +558,8 @@ whole round trip can be tried. The orange bar at the top says what would have go
 
    Every check must pass. A check that fails says in plain words what broke.
 3. Open the changed page with `?practice` and try the change by hand.
-4. Publish. GitHub runs the same checks again; a red X on the commit means one failed, and
-   GitHub emails whoever made the change.
+4. Publish: push to main. GitHub runs the same checks again (Checks and Publish) and puts the change live only
+   if every one passes; a red X on the commit means one failed and nothing was published.
 
 When you change how the portal or a prospectus behaves, add a check for it in `tests/checks.js`
 so the next change can't quietly undo it.

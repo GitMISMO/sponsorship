@@ -1,16 +1,22 @@
 # Runs tests/checks.js after every change to the Sponsorship Portal (and every Monday, so the
-# checks notice if something has gone stale). A red X on a commit means a check failed; GitHub
-# emails whoever made the change. The checks use made-up practice data only.
-name: Checks
+# checks notice if something has gone stale), and publishes resources.mismo.org/sponsorship/ only
+# when every check passes (CN-229, December 6, 2026). Pages' source is GitHub Actions: a change that
+# fails a check is not published, and the page stays as it was until a change passes. A red X on a
+# commit means a check failed. The checks use made-up practice data only.
+name: Checks and Publish
 on:
   push:
   workflow_dispatch:
   schedule:
     - cron: "17 13 * * 1"
+
+permissions:
+  contents: read
+
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,3 +36,61 @@ jobs:
       - name: Run the checks
         working-directory: sponsorship/tests
         run: node checks.js ../../Sponsorship-Prospectus
+
+  # Which way Pages publishes. Until Settings > Pages > Source is "GitHub Actions", GitHub still puts main live
+  # by itself (the old way) and the two jobs below are skipped; once it is switched, they are the only way in.
+  pages-mode:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode=$(gh api repos/${{ github.repository }}/pages --jq .build_type || echo unknown)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" != "workflow" ]; then
+            echo "::warning::Pages still publishes main by itself (source: $mode). Set Settings > Pages > Source to GitHub Actions so only changes that pass the checks go live."
+          fi
+
+  # Publish only after every check above passed, and only from main (a push, or Run workflow).
+  # Packaging and publishing are two jobs, as in the Assessor Portal and GitHub's own Pages workflow,
+  # so a re-run of a failed publish re-runs only the publish.
+  package:
+    needs: [checks, pages-mode]
+    if: ${{ needs.pages-mode.outputs.mode == 'workflow' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Package the page exactly as it is in the repository
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4

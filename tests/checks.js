@@ -65,6 +65,11 @@ async function open(url, opts = {}) {
     if (!/fonts\.(googleapis|gstatic)\.com$/.test(h)) page.outside.push(h);
     return r.abort();
   });
+  /* the page safety list (CN-229): anything it blocks is noted here, and the checks fail on it */
+  await page.addInitScript(() => {
+    window.__cspBlocked = [];
+    document.addEventListener('securitypolicyviolation', e => window.__cspBlocked.push(e.violatedDirective + ' ' + (e.blockedURI || 'inline')));
+  });
   await page.goto(ORIGIN + url, { waitUntil: 'load' });
   await page.waitForTimeout(opts.wait || 3000);
   page.ctx = ctx;
@@ -203,6 +208,25 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     }
     expect(!portal.errors.length, 'page errors while switching sections: ' + portal.errors.join(' | '));
     await portal.click('.tab[data-view="flow"]').catch(() => {});
+  });
+
+  await check('the page safety list (Content-Security-Policy) is in place and blocks nothing the portal uses (CN-229)', async () => {
+    const src = fs.readFileSync(path.join(PORTAL, 'index.html'), 'utf8');
+    const m = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(src);
+    expect(m, 'index.html has no page safety list: put back the <meta http-equiv="Content-Security-Policy"> near the top of <head>');
+    expect(m.index < src.search(/<script[\s>]/), 'the page safety list must come before the first <script>, or scripts above it run unchecked');
+    const dir = {};
+    m[1].split(';').forEach(d => { const w = d.trim().split(/\s+/); if (w[0]) dir[w[0]] = w.slice(1); });
+    for (const d of ['default-src', 'script-src', 'connect-src', 'object-src', 'base-uri', 'form-action'])
+      expect(dir[d], 'the page safety list has no ' + d);
+    for (const d of ['default-src', 'script-src', 'connect-src'])
+      expect(!dir[d].some(v => v === '*' || v === 'https:' || v === 'http:' || v === 'data:' || v === 'blob:'), d + ' lets the page reach anywhere (' + dir[d].join(' ') + '); list the exact places instead');
+    expect(!dir['script-src'].includes("'unsafe-eval'"), "script-src must not allow 'unsafe-eval'");
+    const relay = (/var RELAY_URL = "([^"]+)"/.exec(src) || [])[1];
+    expect(relay && dir['connect-src'].includes(relay), 'connect-src does not list the save relay (' + relay + '), so nothing could load or save');
+    expect(dir['connect-src'].some(v => /powerplatform\.com$/.test(v)), 'connect-src does not list the Availability flow (powerplatform.com), so the Sponsorship Requests list check would be blocked');
+    const blocked = await P(portal, () => window.__cspBlocked || []);
+    expect(!blocked.length, 'the page safety list blocked: ' + blocked.join(' | ') + '. Add the place to the list in index.html if the portal really needs it');
   });
 
   await check('an application from the prospectus inbox becomes a record on the right summit', async () => {

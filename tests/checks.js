@@ -1411,12 +1411,21 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(/Friendly Reminder/.test(o.subject) && /7000123/.test(o.subject), 'the subject is wrong: ' + o.subject);
     expect(o.fromBox === 'mismosponsor@mismo.org', 'the reminder is not sent from mismosponsor@: ' + o.fromBox);
     expect(/friendly reminder/.test(o.bodyText) && /attached the invoice/.test(o.bodyText) && /\$6,000/.test(o.bodyText) && /<br>/.test(o.bodyHtml), 'the message is not the friendly reminder with the invoice');
+    // sponsor emails wear MISMO's email look (Jonna, Dec 7, 2026: Cotality's reminder went out as plain text)
+    expect(/mismo-logo-email\.png/.test(o.bodyHtml) && /#0d314c/.test(o.bodyHtml) && /Payment Reminder/.test(o.bodyHtml) && /friendly reminder/.test(o.bodyHtml) && /7000123/.test(o.bodyHtml) && /\$6,000/.test(o.bodyHtml) && /mailto:mismosponsor@mismo\.org/.test(o.bodyHtml), 'the reminder is not in the MISMO email look with its text and invoice details');
     expect((o.attachments && o.attachments[0] && o.attachments[0].Name === 'Invoice 7000123.pdf' && o.attachments[0].ContentBytes) || o.attachmentsSent, 'the invoice is not attached');
     const r = ((await fileOf('workgroups')).docs || {})['wg-t-late'] || {};
     expect(r.chaseOn === true && r.chaseBy && r.followUpCount === 1 && (r.followUps || []).length === 1, 'Start and the reminder are not recorded on the sponsorship');
     sect = await P(portal, () => document.getElementById('bill-drawer').innerText);
     expect(/Follow-ups are on/.test(sect) && /Reminder 1 emailed to jamie@alpine-ski\.test/.test(sect) && /Next one:/.test(sect), 'the record does not show the reminders: ' + (sect.match(/Payment Follow-Ups[\s\S]{0,400}/i) || [''])[0]);
     expect(await P(portal, () => [...document.querySelectorAll('#bill-drawer label')].some(l => /Billing Contact Email/i.test(l.textContent))), 'there is no Billing Contact Email on the record');
+    // the invoice email someone sends from the record wears the same look, with their words as written
+    const typed = await P(portal, () => { const t = document.querySelector('#bill-drawer [data-bkey="draftBody"]'); return t ? t.value : ''; });
+    await P(portal, () => document.getElementById('bd-send').click()); await portal.waitForTimeout(2500);
+    ob = ((await fileOf('outbox')) || {docs: {}}).docs || {};
+    const inv1 = (Object.entries(ob).filter(([id]) => /^ob-wg90002-/.test(id)).map(x => x[1]).pop()) || {};
+    expect(typed && inv1.bodyText === typed.replace(/[<>]/g, '').slice(0, 6000), 'the invoice email text is not what was on the record');
+    expect(/mismo-logo-email\.png/.test(inv1.bodyHtml || '') && /Your MISMO Sponsorship Invoice/.test(inv1.bodyHtml || '') && /7000123|\$6,000/.test(inv1.bodyHtml || ''), 'the invoice email is not in the MISMO email look: ' + String(inv1.bodyHtml || '').slice(0, 200));
     await portal.click('#bill-drawer [data-wgchase="off"]'); await portal.waitForTimeout(1200);
     expect(((((await fileOf('workgroups')).docs || {})['wg-t-late']) || {}).chaseOn === false, 'Stop Follow-Ups was not saved');
     await P(portal, () => { ['bd-close','co-close'].forEach(id => { const c = document.getElementById(id); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } }); });

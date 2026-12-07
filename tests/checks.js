@@ -83,22 +83,19 @@ async function open(url, opts = {}) {
     /* the browser fetches the tab icon by itself (the shared MISMO icon, CN-030); it sends nothing, and whether
        it is asked for before a check ends is a matter of timing, so it is answered empty and not counted
        (Dec 7, 2026: it failed two runs at random). Anything else outside is named in full. */
-    /* the same for MISMO's email logo (CN-229 follow-up, Dec 7, 2026): it is only the picture inside the email
-       text the page shows, fetched from MISMO's own website, and sends nothing; whether it is asked for before a
-       check ends is timing, so it failed runs at random. */
-    if (h === 'resources.mismo.org' && (u.pathname === '/assets/favicon-48x48.png' || u.pathname === '/member-360/mismo-logo-email.png')) return r.fulfill({ status: 204, body: '' });
+    if (h === 'resources.mismo.org' && u.pathname === '/assets/favicon-48x48.png') return r.fulfill({ status: 204, body: '' });
     if (!/fonts\.(googleapis|gstatic)\.com$/.test(h)) page.outside.push(h + u.pathname);
     return r.abort();
   });
   /* who asked for an outside address (the page's own code, the parser, an image), so a failure says where to look */
-  page.outsideWhy = [];
+  ctx.__why = ctx.__why || []; page.outsideWhy = ctx.__why;
   try {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Network.enable');
     cdp.on('Network.requestWillBeSent', e => {
       if (!/^https?:\/\/resources\.mismo\.org\//.test(e.request.url)) return;
       const i = e.initiator || {}, f = (i.stack && i.stack.callFrames && i.stack.callFrames[0]) || {};
-      page.outsideWhy.push(e.type + ' via ' + i.type + (i.url ? ' ' + i.url.replace(/^https?:\/\/[^/]+/, '') + ':' + i.lineNumber : '') + (f.functionName != null ? ' in ' + (f.functionName || '(anonymous)') + ' line ' + f.lineNumber : ''));
+      ctx.__why.push(page.url().replace(/^https?:\/\/[^/]+/, '') + ': ' + e.type + ' via ' + i.type + (i.url ? ' ' + i.url.replace(/^https?:\/\/[^/]+/, '') + ':' + i.lineNumber : '') + (f.functionName != null ? ' in ' + (f.functionName || '(anonymous)') + ' line ' + f.lineNumber : ''));
     });
   } catch (e) {}
   /* the page safety list (CN-229): anything it blocks is noted here, and the checks fail on it */

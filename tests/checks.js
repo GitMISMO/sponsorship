@@ -79,8 +79,12 @@ async function open(url, opts = {}) {
   page.on('pageerror', e => page.errors.push(String(e).split('\n')[0]));
   page.on('dialog', d => d.accept());
   if (!opts.ctx) await ctx.route(u => !u.href.startsWith(ORIGIN), r => {
-    const h = new URL(r.request().url()).hostname;
-    if (!/fonts\.(googleapis|gstatic)\.com$/.test(h)) page.outside.push(h);
+    const u = new URL(r.request().url()), h = u.hostname;
+    /* the browser fetches the tab icon by itself (the shared MISMO icon, CN-030); it sends nothing, and whether
+       it is asked for before a check ends is a matter of timing, so it is answered empty and not counted
+       (Dec 7, 2026: it failed two runs at random). Anything else outside is named in full. */
+    if (h === 'resources.mismo.org' && u.pathname === '/assets/favicon-48x48.png') return r.fulfill({ status: 204, body: '' });
+    if (!/fonts\.(googleapis|gstatic)\.com$/.test(h)) page.outside.push(h + u.pathname);
     return r.abort();
   });
   /* the page safety list (CN-229): anything it blocks is noted here, and the checks fail on it */

@@ -8655,7 +8655,7 @@ a series deal is counted once, at its full amount.</div>
          nothing at all \u2014 so the line breaks are made into <br> here rather than in the
          flow, where the expression editor is unreliable (November 3, 2026). The plain
          text above is kept for anyone reading the outbox. */
-      bodyHtml: plain(after.draftBody, 6000).replace(/\n/g, "<br>"),
+      bodyHtml: brandEmail({title:"Your MISMO Sponsorship Invoice", subtitle:[after.company, after.invoiceNumber ? "Invoice " + after.invoiceNumber : ""].filter(Boolean).join(" \u00b7 "), text:plain(after.draftBody, 6000), rows:brandRows(kind, after)}),
       recordNo: plain(after.no), company: plain(after.company),
       invoiceNumber: plain(after.invoiceNumber), amountDue: plain(money(after.amountDue)),
       line: kind === "workgroup" ? "Workgroup Sponsorship" : otypeOf(after).name,
@@ -8720,6 +8720,52 @@ a series deal is counted once, at its full amount.</div>
     add(r.contactEmail); add(BILL_CC);
     return list.join("; ");
   }
+  /* Emails to sponsors wear MISMO's email look, the same as the team emails the Team Emails flow builds
+     (navy band with the MISMO logo, the sky rule, a title, a details table, a navy footer). Jonna, December 7, 2026:
+     Cotality's payment reminder went out as plain text. The words are exactly what the person approved (or the
+     reminder's text); the box only frames them. The plain text stays on the outbox entry as bodyText. */
+  function brandEmail(o){
+    var F = "font-family:Arial,Helvetica,sans-serif;";
+    var text = String(o.text == null ? "" : o.text).replace(/[<>]/g, "");
+    var paras = text.split(/\n{2,}/).map(function(p){ return esc(p).replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\n/g, "<br>"); });
+    var rows = (o.rows || []).filter(function(x){ return x && x[1] != null && String(x[1]).trim() !== "" && x[1] !== "—"; });
+    var table = rows.length ? '<tr><td style="padding:4px 32px 8px"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">' +
+      '<tr><td colspan="2" style="padding:18px 0 6px;' + F + 'font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#456179;border-bottom:2px solid #74bfeb">' + esc(o.section || "Invoice") + '</td></tr>' +
+      rows.map(function(x){
+        return '<tr><td style="vertical-align:top;width:38%;padding:8px 14px 8px 0;' + F + 'font-size:13px;line-height:1.5;color:#6c899f;border-bottom:1px solid #e5eef5">' + esc(x[0]) + '</td>' +
+          '<td style="vertical-align:top;padding:8px 0;' + F + 'font-size:13.5px;line-height:1.5;font-weight:600;color:#0d314c;border-bottom:1px solid #e5eef5">' + esc(x[1]) + '</td></tr>';
+      }).join("") + '</table></td></tr>' : "";
+    return '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;background:#f1f6fa"><tr><td style="padding:24px 12px;text-align:center">' +
+      '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;margin:0 auto;text-align:left;background:#ffffff;border:1px solid #d5e2ed;border-radius:8px">' +
+      '<tr><td style="background:#0d314c;padding:16px 32px;border-radius:7px 7px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>' +
+        '<td style="vertical-align:middle"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#ffffff;border-radius:5px;padding:8px 12px">' +
+          '<img alt="MISMO" width="132" height="20" border="0" style="display:block;border:0;outline:none;width:132px;height:20px" src="https://resources.mismo.org/member-360/mismo-logo-email.png"></td></tr></table></td>' +
+        '<td style="vertical-align:middle;text-align:right;' + F + 'font-size:13px;font-weight:600;color:#a9d8f3">MISMO Sponsorships</td></tr></table></td></tr>' +
+      '<tr><td style="height:3px;line-height:3px;font-size:0;background:#74bfeb">&nbsp;</td></tr>' +
+      '<tr><td style="padding:24px 32px 4px;' + F + '"><div style="font-size:22px;line-height:1.25;font-weight:700;color:#0d314c">' + esc(o.title || "") + '</div>' +
+        (o.subtitle ? '<div style="font-size:13px;color:#6c899f;margin-top:4px">' + esc(o.subtitle) + '</div>' : '') + '</td></tr>' +
+      '<tr><td style="padding:12px 32px 4px;' + F + 'font-size:15px;line-height:1.6;color:#0d314c">' +
+        paras.map(function(p){ return '<p style="margin:0 0 14px">' + p + '</p>'; }).join("") + '</td></tr>' +
+      table +
+      '<tr><td style="height:18px;line-height:18px;font-size:0">&nbsp;</td></tr>' +
+      '<tr><td style="background:#0d314c;padding:14px 32px;border-radius:0 0 7px 7px;' + F + 'font-size:12px;line-height:1.5;color:#a9d8f3">' +
+        'MISMO, the Mortgage Industry Standards Maintenance Organization. Questions: reply to this email or write to ' +
+        '<a href="mailto:' + MAIL_ADDR + '" style="color:#ffffff;text-decoration:underline">' + MAIL_ADDR + '</a>.</td></tr>' +
+      '</table></td></tr></table>';
+  }
+  /* the details shown under a sponsor email's text */
+  function brandRows(kind, r){
+    var cfg = BILL[kind] || {};
+    return [
+      ["Sponsor", r.company],
+      ["Sponsorship", kind === "workgroup" ? (r.workgroup ? r.workgroup + " (Workgroup Sponsorship)" : "Workgroup Sponsorship")
+        : (otypeOf(r).name + (cfg.titleOf && cfg.titleOf(r) !== "—" ? " — " + cfg.titleOf(r) : ""))],
+      ["Covers", r.periodStart && r.periodEnd ? fmtDate(r.periodStart) + " to " + fmtDate(r.periodEnd) : ""],
+      ["Invoice", r.invoiceNumber],
+      ["Invoice date", r.invoiceDate ? fmtDate(r.invoiceDate) : ""],
+      ["Amount due", r.amountDue ? money(r.amountDue) : ""]
+    ];
+  }
   function chaseEmail(kind, r, n){
     var who = String(r.billingContactName || r.contactName || "").trim().split(/\s+/)[0];
     var hi = who ? "Hi " + who + "," : "Hello " + (r.company || "") + " Team,";
@@ -8761,7 +8807,7 @@ a series deal is counted once, at its full amount.</div>
       var queued = have[id] ? Promise.resolve(false) : db.once(invoiceStore(r)).then(function(f){
         if(!f || !f.data) throw new Error("no invoice PDF");
         var doc = {kind:kind === "workgroup" ? "wg-pastdue" : "os-reminder", queuedAt:now.toISOString(), status:"queued", to:plain(em.to), cc:plain(em.cc, 600),
-          subject:plain(em.subject, 300), bodyText:plain(em.body, 6000), bodyHtml:plain(em.body, 6000).replace(/\n/g, "<br>"), recordNo:plain(r.no), company:plain(r.company),
+          subject:plain(em.subject, 300), bodyText:plain(em.body, 6000), bodyHtml:brandEmail({title:n > 1 ? "Payment Reminder " + n : "Payment Reminder", subtitle:[r.company, r.invoiceNumber ? "Invoice " + r.invoiceNumber : ""].filter(Boolean).join(" \u00b7 "), text:plain(em.body, 6000), rows:brandRows(kind, r)}), recordNo:plain(r.no), company:plain(r.company),
           invoiceNumber:plain(r.invoiceNumber), amountDue:plain(money(r.amountDue)), line:kind === "workgroup" ? "Workgroup Sponsorship" : otypeOf(r).name, followUp:n, automatic:true,
           attachments:[{Name:plain(f.name || ("Invoice " + (r.invoiceNumber || r.no) + ".pdf"), 200), ContentBytes:f.data}],
           approvedBy:"Automatic payment follow-up, started by " + (r.chaseBy || "someone"),

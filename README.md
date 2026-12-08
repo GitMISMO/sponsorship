@@ -149,6 +149,11 @@ with `index.html` by `tests/feed-check.js`, so change both together). The sponso
 by hand, with that repository's own `GITHUB_TOKEN`; it rewrites the file only when a company changed or the copy is
 over 20 hours old. System Health shows it as Member 360 Sponsorship List (late after a day and a half, red after 3).
 
+CN-376 (approved by Jonna Dec 7, 2026): the same workflow keeps an exact copy at
+`data/member-360/feed-member360.json` in sponsorship-data, rewritten whenever the list changes (and on any push that
+touches either file). That folder holds nothing else; Member 360's read-only relay key for it lets people with Member 360
+but not the portal see the Sponsorship section.
+
 ## Sponsors and Prospects, the Member 360 way (November 19, 2026)
 
 Jonna: "make it similar" to Member 360, in how it works. **Home** opens first. **Sponsors and Prospects**

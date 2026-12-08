@@ -8812,7 +8812,9 @@ a series deal is counted once, at its full amount.</div>
         var doc = {kind:kind === "workgroup" ? "wg-pastdue" : "os-reminder", queuedAt:now.toISOString(), status:"queued", to:plain(em.to), cc:plain(em.cc, 600),
           subject:plain(em.subject, 300), bodyText:plain(em.body, 6000), bodyHtml:brandEmail({title:n > 1 ? "Payment Reminder " + n : "Payment Reminder", subtitle:[r.company, r.invoiceNumber ? "Invoice " + r.invoiceNumber : ""].filter(Boolean).join(" \u00b7 "), text:plain(em.body, 6000), rows:brandRows(kind, r)}), recordNo:plain(r.no), company:plain(r.company),
           invoiceNumber:plain(r.invoiceNumber), amountDue:plain(money(r.amountDue)), line:kind === "workgroup" ? "Workgroup Sponsorship" : otypeOf(r).name, followUp:n, automatic:true,
-          attachments:[{Name:plain(f.name || ("Invoice " + (r.invoiceNumber || r.no) + ".pdf"), 200), ContentBytes:f.data}],
+          /* ContentBytes goes as a file, not as text: given the plain encoded text, the send step attached that text as the
+             ".pdf", which no reader opens (Cotality, ServisBOT and Black Lake got such files; Jonna, December 8, 2026) */
+          attachments:[{Name:plain(f.name || ("Invoice " + (r.invoiceNumber || r.no) + ".pdf"), 200), ContentBytes:{"$content-type":"application/pdf", "$content":f.data}}],
           approvedBy:"Automatic payment follow-up, started by " + (r.chaseBy || "someone"),
           /* sent from the mismosponsor@ mailbox, so a sponsor's reply lands there and is logged on the company
              (Jonna, November 25, 2026); the Team Emails flow's Default case sends from fromBox when it is set */

@@ -1428,7 +1428,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(/friendly reminder/.test(o.bodyText) && /attached the invoice/.test(o.bodyText) && /\$6,000/.test(o.bodyText) && /<br>/.test(o.bodyHtml), 'the message is not the friendly reminder with the invoice');
     // sponsor emails wear MISMO's email look (Jonna, Dec 7, 2026: Cotality's reminder went out as plain text)
     expect(/mismo-logo-email\.png/.test(o.bodyHtml) && /#0d314c/.test(o.bodyHtml) && /Payment Reminder/.test(o.bodyHtml) && /friendly reminder/.test(o.bodyHtml) && /7000123/.test(o.bodyHtml) && /\$6,000/.test(o.bodyHtml) && /mailto:mismosponsor@mismo\.org/.test(o.bodyHtml), 'the reminder is not in the MISMO email look with its text and invoice details');
-    expect((o.attachments && o.attachments[0] && o.attachments[0].Name === 'Invoice 7000123.pdf' && o.attachments[0].ContentBytes) || o.attachmentsSent, 'the invoice is not attached');
+    expect((o.attachments && o.attachments[0] && o.attachments[0].Name === 'Invoice 7000123.pdf' && o.attachments[0].ContentBytes && o.attachments[0].ContentBytes['$content-type'] === 'application/pdf' && /^JVBERi0/.test(o.attachments[0].ContentBytes['$content'] || '')) || o.attachmentsSent, 'the invoice is not attached');
     const r = ((await fileOf('workgroups')).docs || {})['wg-t-late'] || {};
     expect(r.chaseOn === true && r.chaseBy && r.followUpCount === 1 && (r.followUps || []).length === 1, 'Start and the reminder are not recorded on the sponsorship');
     sect = await P(portal, () => document.getElementById('bill-drawer').innerText);

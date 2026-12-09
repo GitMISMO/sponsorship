@@ -383,6 +383,17 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.reload(); await portal.waitForTimeout(3000);
     const n2 = (await P(portal, () => window.__practice.sent())).filter(x => x.emailKind === 'paid').length;
     expect(n2 === n, 'opening the portal again sent the Payment Made email again');
+    /* Dec 9, 2026: a tab left in the background since before the payment came back with its old copy (FICO not yet
+       Paid), marked it Paid again and sent a second Payment Made email, hours after the first. Here the record is put
+       back to Pending Payment, as that old copy had it: the payment is applied again, but no second email goes. */
+    await P(portal, () => window.__practice.write('applications', d => { const r = d.docs['app-t-pay'] || Object.values(d.docs).find(x => x.appNo === 'AN90005'); r.status = 'Pending Payment'; }));
+    /* hours later, as on Dec 9 (the old one-hour look-back missed it) */
+    await P(portal, () => window.__practice.write('outbox', d => { Object.values(d.docs || {}).forEach(o => { if (o.kind === 'paid') o.queuedAt = new Date(Date.now() - 8 * 3600000).toISOString(); }); }));
+    await portal.reload(); await portal.waitForTimeout(4000);
+    const back = await appBy(portal, x => x.appNo === 'AN90005');
+    const n3 = (await P(portal, () => window.__practice.sent())).filter(x => x.emailKind === 'paid' && x.appNo === 'AN90005').length;
+    expect(back.status === 'Paid', 'the payment was not applied again (' + back.status + ')');
+    expect(n3 === 1, 'a second Payment Made email went out for the same sponsorship (' + n3 + ')');
   });
 
   await check('approving keeps a change someone else saved a moment earlier', async () => {

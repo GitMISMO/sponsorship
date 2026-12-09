@@ -3563,9 +3563,24 @@ a series deal is counted once, at its full amount.</div>
     }).then(function(){ nudging = false; }, function(){ nudging = false; });
   }
 
+  /* Payment Made goes once per sponsorship, ever (Jonna, December 9, 2026: FICO's went out four times). Before queuing
+     it, the queue is read fresh and any Payment Made already queued or sent for this record stops it. */
+  var ONCE_KINDS = {paid:1};
+  function alreadyQueued(kind, a){
+    return outbox.some(function(o){ return o && o.kind === kind && outboxBelongs(o, a) && o.status !== "cancelled"; });
+  }
   function queueAlert(kind, a){
     if(!QUEUE_KINDS[kind]) return Promise.reject(new Error("not an automatic email"));
     if(!db || !canWrite) return Promise.reject(new Error("not connected"));
+    if(ONCE_KINDS[kind] && !a.__resend){
+      if(alreadyQueued(kind, a)) return Promise.resolve(false);
+      if(db.reload) return db.reload("outbox").then(function(){
+        return alreadyQueued(kind, a) ? false : queueAlertNow(kind, a);
+      }, function(){ return queueAlertNow(kind, a); });
+    }
+    return queueAlertNow(kind, a);
+  }
+  function queueAlertNow(kind, a){
     var now = new Date();
     var id = "ob-" + String(a.appNo||"x").toLowerCase().replace(/[^a-z0-9]/g,"") + "-" + kind + "-" + now.getTime();
     /* Facts only. The flow holds the recipients and the wording; it reads nothing from here
@@ -3629,7 +3644,8 @@ a series deal is counted once, at its full amount.</div>
         return;
       }
       if(btn){ btn.disabled = true; btn.textContent = "Sending\u2026"; }
-      queueAlert(kind, a).then(function(){
+      /* a person pressing the button means it: the once-per-record rule is for the automatic sends */
+      queueAlert(kind, Object.assign({}, a, {__resend:true})).then(function(){
         toast((kind === "status" ? "On its way to " : "Emailing ") + who + " \u2014 usually within a minute.",
               "", label + " Sent \u2014 " + (a.company || a.appNo));
         renderAll();
@@ -10333,9 +10349,24 @@ a series deal is counted once, at its full amount.</div>
   var moneyApplied = null, moneyBusy = false, outboxLoaded = false;
   function autoApplyMoney(){
     if(moneyBusy || !canWrite || !appsLoaded || !outboxLoaded || !AUTO_SEND) return false;
-    var p = moneyPlan();
-    if(!p || !p.changes.length) return false;
+    var p0 = moneyPlan();
+    if(!p0 || !p0.changes.length) return false;
     moneyBusy = true;
+    /* Read the records and the email queue fresh before saving anything (December 9, 2026): Amy's tab had been in the
+       background since before the morning's payment, came back with its old copy where FICO (AN00050) was not yet Paid,
+       marked it Paid again and sent a second Payment Made email. The plan is worked out again from what was just read. */
+    if(db && db.reload){
+      Promise.all(["applications", "workgroups", "others", "outbox"].map(function(n){ return db.reload(n); })).then(function(){
+        var p = moneyPlan();
+        if(!p || !p.changes.length){ setTimeout(function(){ moneyBusy = false; }, 30000); return; }
+        moneyApplyNow(p);
+      }, function(){ moneyBusy = false; });
+      return true;
+    }
+    moneyApplyNow(p0);
+    return true;
+  }
+  function moneyApplyNow(p){
     var done = p.changes.map(function(c){
       return {company: c.app.company || c.app.appNo || c.app.no,
               appNo: c.app.appNo || c.app.no || "", summit: !c.app.__kind, paid: !!c.fields.status,
@@ -10344,7 +10375,7 @@ a series deal is counted once, at its full amount.</div>
     applyPaymentChanges(p.changes, "money", "MISMO Money");
     moneyApplied = (moneyApplied || []).concat(done);
     setTimeout(function(){ moneyBusy = false; }, 30000);   // let the saves land before looking again
-    return true;
+    try{ paintMoneyBanner(); }catch(e){}
   }
   /* ============================================================
      THE REGISTRATION DESK (Summit HQ, November 19, 2026)

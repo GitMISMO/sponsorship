@@ -781,6 +781,8 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     const mail = (await fileOf('mailin')).docs;
     expect(mail['m-t-3'].st === 'need' && (mail['m-t-3'].cands || []).length > 1, 'an email several sponsors share is not waiting to be picked');
     expect(!mail['m-t-1'].html, 'a logged email\'s HTML was kept in the mailbox file');
+    /* passed along inside MISMO, so the sponsor's address is only in the quoted message (Dec 11, 2026: MGIC) */
+    expect(mail['m-t-4'] && mail['m-t-4'].st === 'logged' && mail['m-t-4'].coName === 'Alpine Ski House Test', 'an email forwarded inside MISMO was not matched on the quoted sender\'s company: ' + JSON.stringify(mail['m-t-4'] && {st: mail['m-t-4'].st, co: mail['m-t-4'].coName}));
     /* a logo attached to the email becomes the company's logo, so the website picks it up (November 24, 2026) */
     const cos = (await fileOf('companies')).docs || {};
     const ck = Object.keys(cos).find(k => cos[k] && cos[k].logo && cos[k].logo.via === 'mismosponsor');

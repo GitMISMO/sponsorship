@@ -11241,7 +11241,20 @@ a series deal is counted once, at its full amount.</div>
     byDom = pick(byDom);
     if(byDom.length === 1) return {co:dir[byDom[0]]};
     if(byDom.length > 1) return {cands:byDom.slice(0, 6).map(function(k){ return dir[k]; })};
-    if(!ext.length) return {cands:[]};
+    if(!ext.length){
+      /* an email passed along inside MISMO (Kelly to Bernie, then Amy to mismosponsor@) has no outside address in its
+         own header, so the sponsor's address is looked for in the quoted messages below it (December 11, 2026: Larry
+         Tran's MGIC request came in that way and waited for someone to pick the company). Only a company the portal
+         already knows is matched this way; nothing new is made from a quoted address. */
+      var inBody = (String(m.body || "").match(MAIL_EM) || []).map(function(x){ return x.toLowerCase(); }).filter(extOk);
+      var bx = pick(keys.filter(function(k){ return inBody.some(function(e){ return dir[k].emails[e]; }); }));
+      if(bx.length === 1) return {co:dir[bx[0]]};
+      var bd = {}; inBody.forEach(function(e){ bd[e.split("@")[1]] = 1; });
+      var bdom = pick(keys.filter(function(k){ return Object.keys(dir[k].emails).some(function(e){ return bd[e.split("@")[1]]; }); }));
+      if(bdom.length === 1) return {co:dir[bdom[0]]};
+      var all = bx.length ? bx : bdom;
+      return {cands:all.slice(0, 6).map(function(k){ return dir[k]; })};
+    }
     var a = ext[0], dom = a.split("@")[1], stem = dom.split(".")[0];
     var named = mailField(m, /^(company|company name|organization|organisation|employer|firm)$/);
     var nm = named && named.length <= 80 ? named : (stem.length <= 4 ? stem.toUpperCase() : stem.charAt(0).toUpperCase() + stem.slice(1));

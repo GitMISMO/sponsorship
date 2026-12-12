@@ -217,7 +217,7 @@
       '<button type="button" data-fold title="Fold" style="' + btn + 'margin-left:auto;background:transparent;color:#fff;border:0;padding:0 4px;font-size:15px;line-height:1">&#8211;</button>' +
       '<div data-more style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;">' +
       '<span style="flex-basis:100%">Test data only. Nothing is saved to the real records and nobody is emailed.</span>' +
-      '<span data-n style="flex-basis:100%;opacity:.9"></span>' +
+      '<span data-n style="flex-basis:100%"></span>' +
       '<button type="button" data-log style="' + btn + 'background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)">What Would Have Gone Out</button>' +
       '<button type="button" data-reset style="' + btn + 'background:#fff;color:#7c2d12;border:0;font-weight:600">Reset Test Data</button>' +
       '<a data-leave style="color:#fff;text-decoration:underline">Leave Practice</a></div>';

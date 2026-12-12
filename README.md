@@ -14,7 +14,15 @@ The public prospectuses that feed it are in the Sponsorship-Prospectus repo.
 | `tests/apply-catalog.js` | Carries the price list onto every page (see below). |
 | `.github/workflows/checks.yml` | Checks and Publish: runs the checks on GitHub after every change and every Monday, and puts a change on main live only when every check passes (see below). |
 | `tests/background.js` | Opens the portal every hour, so its background work happens without anyone opening it (see below). |
+| `DATA-INVENTORY.md` | One-page inventory of the personal data the portal holds, for the data-retention rule (spon-inventory, Dec 12, 2026). |
 | `tools/member360-feed.js` | Makes the read-only list Member 360 reads (see below). Checked by `tests/feed-check.js` (part of the checks). |
+
+## Accessibility scan (spon-a11y, December 12, 2026)
+
+Approved by Jonna (To Rock Solid). `tests/checks.js` runs axe-core (WCAG 2 A and AA) on every view of the portal
+and fails on any labels, contrast, names, roles or keyboard problem. First run found three, now fixed: muted text
+(`--ink-3`) darkened to `#4f6f87`, closed drawers are `visibility:hidden` (they were focusable off-screen), and the
+practice banner line is no longer faded. Needs `npm install` in `tests/` (axe-core).
 
 ## Storage watch, date-proof checks and job keys (CN-278, December 6, 2026)
 

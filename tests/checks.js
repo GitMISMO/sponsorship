@@ -1802,6 +1802,26 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     });
   }
 
+  /* Accessibility scan (spon-a11y, December 12, 2026): axe-core reads every view of the portal for labels, contrast,
+     names, roles and keyboard problems (WCAG 2 A and AA) and fails on any it finds. A new problem is fixed in the page,
+     not allowed here. */
+  await check('accessibility: no view of the portal has a label, contrast, name or keyboard problem (spon-a11y)', async () => {
+    const axeSrc = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+    const pg = await open('/sponsorship/?practice', { wait: 2500 });
+    await pg.evaluate(axeSrc);
+    const views = await P(pg, () => Array.from(document.querySelectorAll('.tab[data-view]')).map(b => b.getAttribute('data-view')));
+    expect(views.length >= 10, 'found only ' + views.length + ' views to scan');
+    const found = [];
+    for (const v of views) {
+      await P(pg, v => { const b = document.querySelector('.tab[data-view="' + v + '"]'); b.hidden = false; b.click(); }, v);
+      await pg.waitForTimeout(600);
+      const res = await P(pg, () => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] }));
+      res.violations.forEach(x => found.push(v + ': ' + x.id + ' x' + x.nodes.length + ' (' + x.nodes.slice(0, 2).map(n => n.target.join(' ')).join(', ') + ')'));
+    }
+    await pg.ctx.close();
+    expect(!found.length, 'accessibility problems: ' + found.join(' | '));
+  });
+
   await browser.close();
   server.close();
   const bad = results.filter(r => !r.ok);

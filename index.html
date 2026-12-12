@@ -29,7 +29,7 @@
     --sky:#50a4db; --sky-soft:#94c8e9; --sky-wash:#dcedf8;
     --ground:#f1f6fa; --surface:#ffffff; --surface-2:#f6fafd; --surface-3:#e9f1f8;
     --border:#d5e2ed; --border-strong:#adc4d6; --rule:#e5eef5;
-    --ink:#0f314c; --ink-2:#456179; --ink-3:#7794aa;
+    --ink:#0f314c; --ink-2:#456179; --ink-3:#4f6f87;
     --good:#0f7b5c; --bad:#b3372c; --warn:#a2701a;
     --c1:#2477b8; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100; --c5:#e87ba4; --c6:#008300;
     --tab-active:#ffffff; --chip:#eef4f9; --overlay:rgba(6,32,47,0.42);
@@ -692,7 +692,7 @@
     --sky-soft:#a9d8f3; --sky-wash:#e4f2fb;
     --ground:#f1f6fa; --surface:#ffffff; --surface-2:#f6fafd; --surface-3:#e9f1f8;
     --border:#d5e2ed; --border-strong:#adc4d6; --rule:#e5eef5;
-    --ink:#0d314c; --ink-2:#456179; --ink-3:#7794aa;
+    --ink:#0d314c; --ink-2:#456179; --ink-3:#4f6f87;
     --good:#0f7b5c; --bad:#b3372c; --warn:#a2701a;
     --good-soft:#e2f2ec; --bad-soft:#f9e6e4; --warn-soft:#f8efdc; --info-soft:#e4f2fb;
     --c1:#2477b8; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100; --c5:#e87ba4; --c6:#008300;
@@ -1132,7 +1132,7 @@
   .op-board.op-due{display:block;}
   @media (max-width:700px){ .op-board{grid-template-columns:1fr;} }
   .op-day{background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:6px; min-width:0; transition:border-color .15s, box-shadow .15s;}
-  .op-day.today{border-color:var(--sky); box-shadow:inset 0 4px 0 var(--sky);} .op-day.past{opacity:.8;} .op-day.catch{background:var(--bad-soft); border-color:var(--bad);}
+  .op-day.today{border-color:var(--sky); box-shadow:inset 0 4px 0 var(--sky);} .op-day.past{opacity:1;} .op-day.catch{background:var(--bad-soft); border-color:var(--bad);}
   .op-day.over{border-color:var(--sky); box-shadow:0 0 0 2px var(--sky);}
   body.op-dragging .op-day[data-opday]:not([data-opday=""]){border-style:dashed; border-color:var(--sky);}
   .op-dh{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; padding:0 2px 6px; border-bottom:1px solid var(--rule);}
@@ -1148,7 +1148,7 @@
   .op-card input{margin:2px 0 0;} .op-main{min-width:0; display:flex; flex-direction:column; gap:2px;}
   .op-main b{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;} .op-sub{color:var(--ink-2); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .op-late{color:var(--bad); font-size:11px; font-weight:600;} .op-main .op-sel{margin-top:4px; align-self:flex-start;}
-  .op-card.done{opacity:.6;} .op-card.done b{text-decoration:line-through;}
+  .op-card.done{opacity:1; background:var(--surface-3);} .op-card.done b{text-decoration:line-through;}
   .op-side{display:flex; align-items:center; gap:4px;}
   .op-own{display:inline-flex; width:22px; height:22px; border-radius:5px; background:#14486e; color:#a9d8f3; font-size:10px; font-weight:700; align-items:center; justify-content:center;} .op-own.none{background:var(--chip); color:var(--ink-3);}
   .op-x{border:0; background:none; color:var(--ink-3); font-size:16px; line-height:1; cursor:pointer; padding:0 2px;} .op-x:hover{color:var(--bad);}
@@ -1646,6 +1646,11 @@
     border:1px solid rgba(255,255,255,.22); border-radius:6px; font-size:12.5px;
     font-weight:600; padding:5px 9px;}
   .headline #stock-view option{color:#141413;}
+  /* Accessibility (spon-a11y, Dec 12, 2026): text colors dark enough on their tinted backgrounds (WCAG AA, 4.5 to 1) */
+  :root{--ink-3:#46667e; --warn:#7f5508; --c1:#1d6296; --good:#0b6149; --bad:#a52e24;}
+  .tag.bronze{color:#9c3a0c;} .op-own{background:#0d314c; color:#e4f2fb;} .op-drop,.op-dc,.hm-asof{color:var(--ink-3);}
+  .op-late{color:#a52e24;} .op-card.late .op-sub{color:var(--ink-2);}
+  .drawer[aria-hidden="true"]{visibility:hidden; transition:transform .2s ease, visibility 0s linear .2s;}
 </style>
 <style>
 #rs-account{flex:0 0 auto;display:inline-flex;align-items:center}
@@ -2073,8 +2078,8 @@ c57 -33 76 -84 76 -200 0 -116 -19 -167 -76 -200 -32 -19 -52 -20 -294 -20
     <h3 class="subhead" id="apps-head">Every Application</h3>
     <div class="panel">
       <div class="filters">
-        <select id="f-event"><option value="">All Events</option></select>
-        <select id="f-status">
+        <select id="f-event" aria-label="Event"><option value="">All Events</option></select>
+        <select id="f-status" aria-label="Status">
           <option value="">All Statuses</option>
           <option>Submitted</option><option>Approved</option>
           <option>Pending Payment</option><option>Paid</option><option>In Kind</option>
@@ -12366,7 +12371,7 @@ a series deal is counted once, at its full amount.</div>
   function opCard(x, T, withMove){
     var L = x.kind === "plan" ? OP_LANE[x.p.lane] : null, late = !x.done && x.day < T;
     return '<div class="op-card' + (x.done ? ' done' : '') + (late ? ' late' : '') + '"' + (x.done ? '' : ' draggable="true"') +
-      ' data-opk="' + x.kind + '" data-opid="' + esc(x.id) + '" data-spco="' + esc(x.key) + '" style="--lc:' + (L ? L.c : x.kind === "plan" ? "#9aa9b6" : "var(--sky)") + '" tabindex="0" role="button">' +
+      ' data-opk="' + x.kind + '" data-opid="' + esc(x.id) + '" data-spco="' + esc(x.key) + '" style="--lc:' + (L ? L.c : x.kind === "plan" ? "#9aa9b6" : "var(--sky)") + '" tabindex="0" role="group">' +
       '<input type="checkbox" data-opdone="1"' + (x.done ? ' checked' : '') + (canWrite ? '' : ' disabled') + ' aria-label="Mark ' + esc(x.name) + ' done">' +
       '<span class="op-main"><b>' + esc(x.name) + '</b><span class="op-sub" title="' + esc((x.kind === "plan" ? "Planned touch: " : "Follow-up: ") + x.what) + '">' + esc(x.what) + '</span>' +
         (late ? '<span class="op-late">Was due ' + esc(opShort(x.day)) + '</span>' : '') +

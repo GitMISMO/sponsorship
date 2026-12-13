@@ -13656,7 +13656,11 @@ a series deal is counted once, at its full amount.</div>
         when:lastFu, every:"", level:nowDue.length && wgChaseHours() && !wgChaseBusy ? "warn" : "ok",
         note:nowDue.length ? nowDue.length + " due now (" + nowDue.slice(0, 3).join(", ") + ")" : onN + " on" + (sent30 ? " \u00b7 " + sent30 + " sent in 30 days" : "") + (nextFu ? " \u00b7 next " + fmtDate(iso(nextFu.d)).replace(/, \d{4}$/, "") : "")});
       /* saves */
-      var errs = HL.errs.filter(function(x){ return hlAge(x.at) <= 7; });
+      var errs = HL.errs.filter(function(x){ return hlAge(x.at) <= 7 && x.kind !== "page"; });
+      var perrs = HL.errs.filter(function(x){ return hlAge(x.at) <= 3 && x.kind === "page"; });
+      rows.push({grp:"saves", key:"page-errors", name:"Page Errors, Last 3 Days", what:"Errors on people's screens while using the portal", when:perrs.length ? perrs[0].at : "", every:"",
+        level:perrs.length ? "warn" : "ok", note:perrs.length ? perrs.length + " page error" + (perrs.length === 1 ? "" : "s") + " (" + perrs[0].msg.slice(0, 80) + ")" : "None", repNote:perrs.length ? "errors on people's screens in the last 3 days" : "",
+        fix:"Open the portal's System Health for the messages and who saw them, then tell the portal's Claude"});
       rows.push({grp:"saves", key:"saves-failed", name:"Failed Saves, Last 7 Days", what:"Changes someone made that did not save (the portal says Not Saved on screen)", when:errs.length ? errs[0].at : "", every:"",
         level:errs.length ? "warn" : "ok", note:errs.length ? errs.length + " failed save" + (errs.length === 1 ? "" : "s") : "None",
         fix:"The person was told on screen to make the change again; many at once usually means the relay was down"});
@@ -13766,6 +13770,20 @@ a series deal is counted once, at its full amount.</div>
     HL.inErr = true;
     db.doc("health/" + id).set({at:new Date().toISOString(), by:whoAmI(), msg:msg, where:currentView || ""}).then(function(){ HL.inErr = false; }, function(){ HL.inErr = false; });
   }
+  /* Page errors (spon-errs, CN-495, approved by Jonna Dec 5, 2026): an error on someone's screen is kept like a failed
+     save (health/e..., kind "page") and shows as Page Errors on System Health and in data/health-report.json. */
+  function hlPageErr(msg, src){
+    try{
+      if(HL.inErr || !db || !canWrite) return;
+      var m = String(msg || "Unknown error").slice(0, 200), key = "page: " + m;
+      if(Date.now() - (HL.errSeen[key] || 0) < 36e5) return; HL.errSeen[key] = Date.now();
+      var id = "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      HL.inErr = true;
+      db.doc("health/" + id).set({at:new Date().toISOString(), by:whoAmI(), msg:m, kind:"page", src:String(src || "").slice(0, 120), where:currentView || ""}).then(function(){ HL.inErr = false; }, function(){ HL.inErr = false; });
+    }catch(x){}
+  }
+  window.addEventListener("error", function(ev){ if(ev && ev.message && ev.message !== "Script error.") hlPageErr(ev.message, (ev.filename || "") + ":" + (ev.lineno || "")); });
+  window.addEventListener("unhandledrejection", function(ev){ var r = ev && ev.reason; hlPageErr("Unhandled: " + String((r && (r.message || r.code)) || r || "").slice(0, 160), ""); });
   function hlPaint(){
     var rows = HL.rows || [], nb = rows.filter(function(r){ return r.level === "bad"; }).length, nw = rows.filter(function(r){ return r.level === "warn"; }).length;
     var pip = $("pip-health"); if(pip){ pip.textContent = nb; pip.className = "pip" + (nb ? "" : " quiet"); }
@@ -13787,7 +13805,9 @@ a series deal is counted once, at its full amount.</div>
         x += '<div class="hl-list">' + r.ids.slice(0, 12).map(function(id){ var o = outbox.filter(function(z){ return z.id === id; })[0] || {};
           return '<div><b>' + esc(hlWhen(o.queuedAt).split(" · ")[0]) + '</b> · ' + esc(ALERT_LABEL[o.kind] || (o.kind === "status" ? "List update" : o.kind || "Email")) + (o.appNo ? " · " + esc(o.appNo) : "") + (o.toNames ? " · to " + esc(o.toNames) : "") + '</div>'; }).join("") + '</div>';
       }
-      if(r.key === "saves-failed"){ var e = HL.errs.filter(function(z){ return hlAge(z.at) <= 7; });
+      if(r.key === "page-errors"){ var pe = HL.errs.filter(function(z){ return hlAge(z.at) <= 3 && z.kind === "page"; });
+        if(pe.length) x += '<div class="hl-list">' + pe.slice(0, 15).map(function(z){ return '<div><b>' + esc(hlWhen(z.at).split(" · ")[0]) + '</b> · ' + esc(z.by || "") + ' · ' + esc(z.msg) + '</div>'; }).join("") + '</div>'; }
+      if(r.key === "saves-failed"){ var e = HL.errs.filter(function(z){ return hlAge(z.at) <= 7 && z.kind !== "page"; });
         if(e.length) x += '<div class="hl-list">' + e.slice(0, 15).map(function(z){ return '<div><b>' + esc(hlWhen(z.at).split(" · ")[0]) + '</b> · ' + esc(z.by || "") + ' · ' + esc(z.msg) + '</div>'; }).join("") + '</div>'; }
       return x + '</div>';
     };

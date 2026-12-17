@@ -161,7 +161,7 @@
     var method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
     var body = init && init.body;
     var u; try{ u = new URL(url, location.href); }catch(e){ return Promise.reject(new TypeError("bad address")); }
-    var m = /^\/([a-z0-9-]+)\/data\/([a-z0-9-]+)$/.exec(u.pathname);
+    var m = /^\/([a-z0-9-]+)\/data\/([a-z0-9-]+(?:\/[a-z0-9-]+)?)$/.exec(u.pathname);
     /* another system's files (Summit HQ's, say) are kept apart as "<project>:<name>" */
     if(/\.on\.aws$/.test(u.hostname) && m) return relay(method, m[1] === "sponsorship" ? m[2] : m[1] + ":" + m[2], body);
     if(/powerplatform\.com$|logic\.azure\.com$/.test(u.hostname)){

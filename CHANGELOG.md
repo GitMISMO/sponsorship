@@ -1,4 +1,5 @@
 # Changelog
+- 2026-12-17: System Health reads the save relay's page errors (CN-619). A Relay Page Errors warning (amber only, errors from the last 24 hours that the relay keeps in health/errors.json) now reaches data/health-report.json and the Failure Watcher.
 - 2026-12-12: Page errors go to the health report (To Rock Solid item spon-errs, CN-495, approved by Jonna). An error on someone's screen (a script error or an unhandled promise failure) is now kept like a failed save and shows on System Health as Page Errors, Last 3 Days (a Warning), so it reaches data/health-report.json and the Failure Watcher. Failed Saves no longer counts them.
 - 2026-12-12: Data inventory and accessibility scan (To Rock Solid items spon-inventory and spon-a11y, approved by Jonna). DATA-INVENTORY.md lists the personal data the portal holds, where, and that the retention rule would clear 0 people today. The browser checks now scan every view for accessibility problems (axe-core) and fail on any. First scan found three, now fixed: muted text a little darker, closed side panels no longer reachable by keyboard, and the practice banner line no longer faded. No data changed.
 

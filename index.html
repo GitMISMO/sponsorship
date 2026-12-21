@@ -11343,6 +11343,15 @@ a series deal is counted once, at its full amount.</div>
         var dir = mailDirectory(), dc = mailDecide(m, dir), patch = {m:{from:m.from, fromName:m.fromName, to:m.to, date:m.date,
           subject:m.subject, by:m.by}, html:"", seen:new Date().toISOString()};
         var co = dc.co || null;
+        /* an out-of-office or other automatic reply from MISMO staff is not a sponsor email: set it aside instead of
+           asking someone to pick a company (December 21, 2026: Jonna's out-of-office reply to a Cotality invoice
+           reminder sat in Forwarded Emails Without a Company) */
+        if(!co && !dc.make && MAIL_STAFF.test(String(m.from || "").toLowerCase()) &&
+           /^\s*(automatic reply|auto-?reply|out of office|autosvar)\b/i.test(String(m.subject || ""))){
+          patch.st = "skipped"; patch.doneAt = new Date().toISOString(); patch.why = "Automatic reply from staff, not a sponsor email";
+          saves = [db.doc("mailin/" + id).update(patch)]; Object.assign(mailDocs[id] || {}, patch);
+          return Promise.all(saves);
+        }
         if(!co && dc.make){
           var mkKey = dc.make.dom || companyKey(dc.make.name);
           co = made[mkKey] || (made[mkKey] = makeMailProspect(dc.make, m));

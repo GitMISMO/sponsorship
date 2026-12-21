@@ -1441,7 +1441,16 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(/friendly reminder/.test(o.bodyText) && /attached the invoice/.test(o.bodyText) && /\$6,000/.test(o.bodyText) && /<br>/.test(o.bodyHtml), 'the message is not the friendly reminder with the invoice');
     // sponsor emails wear MISMO's email look (Jonna, Dec 7, 2026: Cotality's reminder went out as plain text)
     expect(/mismo-logo-email\.png/.test(o.bodyHtml) && /#0d314c/.test(o.bodyHtml) && /Payment Reminder/.test(o.bodyHtml) && /friendly reminder/.test(o.bodyHtml) && /7000123/.test(o.bodyHtml) && /\$6,000/.test(o.bodyHtml) && /mailto:mismosponsor@mismo\.org/.test(o.bodyHtml), 'the reminder is not in the MISMO email look with its text and invoice details');
-    expect((o.attachments && o.attachments[0] && o.attachments[0].Name === 'Invoice 7000123.pdf' && o.attachments[0].ContentBytes && o.attachments[0].ContentBytes['$content-type'] === 'application/pdf' && /^JVBERi0/.test(o.attachments[0].ContentBytes['$content'] || '')) || o.attachmentsSent, 'the invoice is not attached');
+    // CN-721: the entry holds only a reference; the bytes ride once in the list copy the flow reads
+    const oL = (((await fileOf('outbox')).list || []).find(x => x.id === 'bpd-wg-t-late-1')) || {};
+    expect(!o.attachments && o.attachmentRefs && o.attachmentRefs[0] && o.attachmentRefs[0].store === 'invoice-wg-t-late', 'the outbox entry still holds the invoice bytes, or has no reference: ' + JSON.stringify(Object.keys(o)));
+    expect(oL.attachments && oL.attachments[0] && oL.attachments[0].Name === 'Invoice 7000123.pdf' && oL.attachments[0].ContentBytes && oL.attachments[0].ContentBytes['$content-type'] === 'application/pdf' && /^JVBERi0/.test(oL.attachments[0].ContentBytes['$content'] || ''), 'the invoice is not attached in the list copy the flow reads');
+    // CN-721: sent entries over 30 days old move into a monthly file
+    await P(portal, () => window.__practice.write('outbox', d => { d.docs['ob-t-old'] = {kind: 'status', status: 'sent', queuedAt: '2026-10-05T12:00:00.000Z', appNo: 'x'}; }));
+    await P(portal, () => window.__practice.write('outbox-sent', d => { (d.list = d.list || []).push({id: 'ob-t-old', sentAt: '2026-10-05T12:01:00.000Z'}); }));
+    await P(portal, () => window.__outboxTrim()); await portal.waitForTimeout(3000);
+    expect(!(((await fileOf('outbox')) || {docs: {}}).docs || {})['ob-t-old'], 'an old sent email stayed in the live outbox');
+    expect((((await fileOf('outbox-2026-10')) || {docs: {}}).docs || {})['ob-t-old'], 'an old sent email did not reach its monthly file');
     const r = ((await fileOf('workgroups')).docs || {})['wg-t-late'] || {};
     expect(r.chaseOn === true && r.chaseBy && r.followUpCount === 1 && (r.followUps || []).length === 1, 'Start and the reminder are not recorded on the sponsorship');
     sect = await P(portal, () => document.getElementById('bill-drawer').innerText);

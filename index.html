@@ -8835,7 +8835,9 @@ a series deal is counted once, at its full amount.</div>
           invoiceNumber:plain(r.invoiceNumber), amountDue:plain(money(r.amountDue)), line:kind === "workgroup" ? "Workgroup Sponsorship" : otypeOf(r).name, followUp:n, automatic:true,
           /* ContentBytes goes as a file, not as text: given the plain encoded text, the send step attached that text as the
              ".pdf", which no reader opens (Cotality, ServisBOT and Black Lake got such files; Jonna, December 8, 2026) */
-          attachments:[{Name:plain(f.name || ("Invoice " + (r.invoiceNumber || r.no) + ".pdf"), 200), ContentBytes:{"$content-type":"application/pdf", "$content":f.data}}],
+          /* CN-721: the entry keeps only a reference to the invoice file; the bytes ride in the outbox's list copy
+             (the one the flow reads) until the email is sent, so the outbox never holds them twice */
+          attachmentRefs:[{Name:plain(f.name || ("Invoice " + (r.invoiceNumber || r.no) + ".pdf"), 200), store:invoiceStore(r)}],
           approvedBy:"Automatic payment follow-up, started by " + (r.chaseBy || "someone"),
           /* sent from the mismosponsor@ mailbox, so a sponsor's reply lands there and is logged on the company
              (Jonna, November 25, 2026); the Team Emails flow's Default case sends from fromBox when it is set */
@@ -8856,11 +8858,22 @@ a series deal is counted once, at its full amount.</div>
     one(0);
   }
   /* the invoice's bytes are only needed until the flow has sent the email: then they come off the outbox, to keep it small */
+  /* CN-721: sent emails older than 30 days leave the live outbox for a file per month (outbox-YYYY-MM), so it stays small */
+  function outboxArchive(){
+    if(!db || !canWrite || !db.retire || !outboxLoaded) return;
+    var cut = Date.now() - 30 * 86400000, by = {};
+    outbox.forEach(function(o){
+      var sent = outboxSent[o.id], at = Date.parse((sent && sent.sentAt) || o.sentAt || 0) || 0;
+      if(o && o.id && at && at < cut && (sent || o.status === "sent") && o.status !== "queued") (by[String(o.queuedAt || new Date(at).toISOString()).slice(0, 7)] = by[String(o.queuedAt || new Date(at).toISOString()).slice(0, 7)] || []).push(o.id);
+    });
+    if(Object.keys(by).length) db.retire("outbox", "outbox-", by).catch(function(){});
+  }
   function chaseTrim(){
+    outboxArchive();
     if(!db || !canWrite) return;
     outbox.forEach(function(o){
-      if(o && o.attachments && o.attachments.length && outboxSent[o.id]){
-        o.attachments = null; db.doc("outbox/" + o.id).update({attachments:null, attachmentsSent:true}).catch(function(){});
+      if(o && ((o.attachments && o.attachments.length) || (o.attachmentRefs && o.attachmentRefs.length)) && outboxSent[o.id]){
+        o.attachments = null; o.attachmentRefs = null; db.doc("outbox/" + o.id).update({attachments:null, attachmentRefs:null, attachmentsSent:true}).catch(function(){});
       }
     });
   }
@@ -9512,10 +9525,23 @@ a series deal is counted once, at its full amount.</div>
           /* outbox and applications also carry their records as a plain list: Power Automate
              can filter a list but not an object. The Team Emails flow reads the applications
              list to copy booked sponsorships into Summit HQ's People tab (Sept 30, 2026). */
+          var hydrate = Promise.resolve();
           if(name === "outbox" || name === "applications") next.list = Object.keys(next.docs).map(function(id){
             return Object.assign({id:id}, next.docs[id]);
           });
-          return call("PUT", name, {content: next, sha: f.sha}).then(function(b){
+          /* CN-721: an outbox entry holds only attachmentRefs; the bytes are put into its list copy here, read from the
+             invoice file it points to, and never into docs (so they are stored once, and go when the entry is trimmed) */
+          if(name === "outbox") hydrate = Promise.all(next.list.map(function(e){
+            if(!e.attachmentRefs || !e.attachmentRefs.length || (e.attachments && e.attachments.length)) return null;
+            return Promise.all(e.attachmentRefs.map(function(ref){
+              return call("GET", ref.store).then(function(b){
+                var d = b && b.data;
+                if(!d || !d.data) throw {code:"NO_INVOICE_FILE"};
+                return {Name:ref.Name, ContentBytes:{"$content-type":"application/pdf", "$content":d.data}};
+              });
+            })).then(function(a){ e.attachments = a; });
+          }));
+          return hydrate.then(function(){ return call("PUT", name, {content: next, sha: f.sha}); }).then(function(b){
             f.data = next; f.sha = b.sha; f.saves++; f.readAt = Date.now(); notify(f);
           }, function(err){
             if(err && err.status === 409 && tries < 7){
@@ -9619,6 +9645,19 @@ a series deal is counted once, at its full amount.</div>
           if(!add.length) throw {code:"NOTHING_TO_ADD"};
           d.entries = add.concat(d.entries).sort(function(x, y){ return String(y.at).localeCompare(String(x.at)); });
         }).catch(function(e){ if(e && e.code === "NOTHING_TO_ADD") return; throw e; });
+      },
+      /* CN-721: move finished entries out of a docs file into a monthly file (outbox-YYYY-MM), the way the activity
+         log keeps one file per month. They are written to the monthly file first and taken out of the live file
+         only once that save worked. byMonth: {"2026-11":[id, ...]} */
+      retire: function(from, prefix, byMonth){
+        var src = file(from).data && file(from).data.docs || {};
+        return Promise.all(Object.keys(byMonth).map(function(m){
+          var moved = {}; byMonth[m].forEach(function(id){ if(src[id]) moved[id] = src[id]; });
+          if(!Object.keys(moved).length) return null;
+          return mutate(prefix + m, function(d){ Object.keys(moved).forEach(function(id){ d.docs[id] = moved[id]; }); }).then(function(){
+            return mutate(from, function(d){ Object.keys(moved).forEach(function(id){ delete d.docs[id]; }); });
+          });
+        }));
       },
       readLog: function(name){
         return call("GET", name).then(function(b){ return (clean(b.data, "log").entries) || []; });
@@ -13838,6 +13877,7 @@ a series deal is counted once, at its full amount.</div>
     b.disabled = true; b.textContent = "Checking…"; HL.store = null;
     hlCheck().then(function(){ b.disabled = false; b.textContent = "Check Now"; });
   });
+  window.__outboxTrim = function(){ return Promise.all([db.reload("outbox"), db.reload("outbox-sent")]).then(function(){ chaseTrim(); }); };   // for the checks (CN-721)
   window.__health = {paint: hlPaint, check: hlCheck, isJonna: function(){ return hlIsJonna(); }, restore: function(){ HL.store = null; }};   // for the checks (CN-120; restore, CN-278)
   function hlStart(){
     db.collection("health").onSnapshot(function(snap){

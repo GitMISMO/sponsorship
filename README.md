@@ -607,3 +607,12 @@ whole round trip can be tried. The orange bar at the top says what would have go
 
 When you change how the portal or a prospectus behaves, add a check for it in `tests/checks.js`
 so the next change can't quietly undo it.
+
+## Outbox stays small (CN-721, December 21, 2026)
+
+Approved by Jonna (Dec 18, Failure Watcher rule). A payment reminder's invoice PDF is no longer stored in the outbox
+entry (`data/outbox.json` `docs`): the entry holds `attachmentRefs` ([{Name, store}] pointing at the record's
+`data/invoice-<record id>.json`), and the portal puts the bytes only into the `list` copy the Team Emails flow reads, so
+they are stored once. Once the flow records the email sent, the portal clears both the reference and the bytes
+(`chaseTrim`). Sent emails older than 30 days move out of the live outbox into one file per month,
+`data/outbox-YYYY-MM.json` (`outboxArchive`), written before they are taken out. Nothing people see changes.

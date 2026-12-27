@@ -54,10 +54,8 @@ Approved by Jonna (To Rock Solid items spon-csp and spon-gate):
   the list in the same change. The check "the page safety list ... (CN-229)" in `tests/checks.js` fails if the list is
   missing, comes after a script, lets the page reach anywhere, or blocks anything the portal does in practice.
 - **Publish only after the checks pass.** Checks and Publish packages and publishes the page only after every check
-  passed. It takes over once GitHub Pages' source is GitHub Actions (Settings > Pages > Source); until then GitHub
-  still puts main live by itself, the publish jobs are skipped, and each run shows a warning saying so (the key the
-  Claude sessions use can't change that setting, so Jonna switches it). Once switched, a push to main runs Checks and
-  Publish and the page goes live only when every check passed. If one fails, nothing is published
+  passed. GitHub Pages' source is GitHub Actions, so a push to main runs Checks and Publish and the page goes live
+  only when every check passed. If one fails, nothing is published
   and resources.mismo.org/sponsorship/ stays as it was until a change passes. To publish again without a change, run
   Checks and Publish from the Actions tab (Run workflow). A commit marked `[skip ci]` runs no checks, so it is not
   published until the next change; use it only for notes (README, CHANGELOG).
@@ -451,6 +449,9 @@ The email's HTML is blanked once it is read, and a logged entry is trimmed from 
 `[sponsor: Name]` in the subject picks the company. Free mail, automated senders and tools never
 make a prospect. Every record's panel shows its company's Emails.
 
+An automatic reply from MISMO staff (December 21, 2026): an out-of-office or other automatic reply from a staff address
+that matches no company is set aside (`skipped`) instead of waiting for someone to pick a company.
+
 ## Sponsor benefits
 
 Every sponsor that is Approved, Pending Payment, Paid, In Kind or Written Off gets a checklist
@@ -475,7 +476,7 @@ the rest is folded under Coming Later. Rosalyn works from Summit HQ only, so she
 
 The logo is not a task: the site's Summit Sponsor Feed (GitMISMO.github.io,
 `sponsors/build-sponsors.mjs`) puts every approved sponsor on the website, with its
-logo, within a few minutes of a save (see The Website Sponsor Signal below; its hourly run is the backup). The portal reads the feed's published list (`/sponsors/<summit>-2027.json`) and ticks the logo
+logo, within a few minutes of a save (see The Website Sponsor Signal below; its run every 10 minutes is the backup). The portal reads the feed's published list (`/sponsors/<summit>-2027.json`) and ticks the logo
 from it. The only time it shows as a to-do is when the website lists a sponsor with its name but
 no logo file; then the file is saved once in the site repo as `sponsors/logos/<company-name>.png`.
 The checks use a made-up copy of that list in `tests/fixtures/sponsors/`.
@@ -485,8 +486,8 @@ The checks use a made-up copy of that list in `tests/fixtures/sponsors/`.
 Whenever a save changes `data/applications.json` (a sponsor record or a status change) or a `data/logo-*.json`
 copy, the sponsorship-data workflow **Website Sponsor Signal** (`.github/workflows/website-sponsor-signal.yml`)
 sends `repository_dispatch` `sponsor-data-changed` to GitMISMO.github.io, which starts its Summit Sponsor Feed, so
-the website shows the change within a few minutes. On weekdays (about 7 AM to 7 PM Eastern) the feed also watches
-sponsorship-data every 2 minutes (CN-126), and its scheduled runs stay as the backup. The workflow runs after
+the website shows the change within a few minutes. The feed also runs on its own every 10 minutes, day and night, as
+the backup (CN-293, CN-335; it no longer watches sponsorship-data every 2 minutes). The workflow runs after
 the save is on GitHub, so it never blocks or undoes a save. It uses the sponsorship-data repository secret
 `WEBSITE_DISPATCH_TOKEN` (a fine-grained token for GitMISMO/GitMISMO.github.io only, Contents: Read and write; live
 since Dec 1, 2026, expires Dec 2, 2027). A token that has expired or can't reach the site makes the run fail, which the

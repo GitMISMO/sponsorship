@@ -17,7 +17,7 @@ save relay. This repository (GitMISMO/sponsorship) holds only code and made-up p
 | `leads.json`, `prospects-removed.json` | Prospect contact name, owner (staff), history notes |
 | `workgroups.json` | Contact name and email, sponsor name and address |
 | `others.json`, `webinars.json` | Billing name, Aptify customer ID |
-| `outbox.json`, `outbox-sent.json` | Queued emails: contact name and email, recipient names, staff who queued |
+| `outbox.json`, `outbox-sent.json`, `outbox-YYYY-MM.json` (sent emails over 30 days old) | Queued emails: contact name and email, recipient names, staff who queued |
 | `touchpoints.json` | Names and email addresses of people on logged emails, summaries |
 | `mailin.json`, `mailtext-YYYY-MM.json` | Emails sent to mismosponsor@: from, to, cc, subject, text |
 | `log.json`, `log-YYYY-MM.json` | Activity log: staff names and what they did |

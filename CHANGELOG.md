@@ -1,5 +1,6 @@
 # Changelog
 
+- 2026-12-21: An out-of-office or other automatic reply from MISMO staff is set aside instead of waiting under Forwarded Emails Without a Company.
 - 2026-12-21: The outbox stays small (CN-721, approved by Jonna). The outbox keeps each invoice PDF once (as a reference plus the flow's list copy) and drops it after sending; sent emails over 30 days old move into monthly `outbox-YYYY-MM` files.
 - 2026-12-17: System Health reads the save relay's page errors (CN-619). A Relay Page Errors warning (amber only, errors from the last 24 hours that the relay keeps in health/errors.json) now reaches data/health-report.json and the Failure Watcher.
 - 2026-12-12: Page errors go to the health report (To Rock Solid item spon-errs, CN-495, approved by Jonna). An error on someone's screen (a script error or an unhandled promise failure) is now kept like a failed save and shows on System Health as Page Errors, Last 3 Days (a Warning), so it reaches data/health-report.json and the Failure Watcher. Failed Saves no longer counts them.

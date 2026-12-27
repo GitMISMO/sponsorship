@@ -230,6 +230,11 @@ Asked for by Jonna ("create an activity tab like member 360 and a system health 
 - Every open copy checks 45 seconds after opening and every 30 minutes; the result is kept in `data/health.json` as
   `health/main` (at most every 30 minutes unless a Problem or Warning changes; the robot's runs set `robotAt`). `saveFailed`
   also keeps each failed save as `health/e…` (the same message once an hour per browser). Nothing is emailed from it.
+- **Relay Page Errors, Last 24 Hours** (CN-619, built Dec 27, 2026): `hlRelayErrors` reads sponsorship-data
+  `health/errors.json` (the save relay writes it for the prospectuses once the project has `"pageErrors": true` in the
+  relay's projects.json) through `/sponsorship/file/health/errors.json`; no file means none. Signed-in users can read it
+  only once the project also has `"readable": ["health/"]`; until then `tests/background.js` answers it from GitHub for
+  the robot, and other open copies keep what the last check found.
 - **Failure Watcher report** (CN-180, approved by Jonna Dec 5, 2026): each time `health/main` is saved, `hlReport` also
   rewrites `data/health-report.json` in the hub's format (`{ system: "Sponsorship Portal", checkedAt, problems: [{ key,
   name, level, note, details, since }] }`): every Problem (`red`) and Warning (`amber`) on System Health, nothing that is

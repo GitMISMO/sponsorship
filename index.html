@@ -13634,6 +13634,20 @@ a series deal is counted once, at its full amount.</div>
     return relayFetch(RELAY_URL + "/" + path, {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
       .then(function(r){ if(r.status === 403 || r.status === 401) return {no:"no access"}; if(!r.ok) return {no:"HTTP " + r.status}; return r.json().then(function(b){ return {data:(b && b.data) || null}; }); }, function(e){ return {no:String(e && e.message || e)}; });
   }
+  /* Relay Page Errors (CN-619, approved by Jonna Dec 5, 2026): errors on the prospectuses' screens, which the save relay
+     keeps in sponsorship-data health/errors.json once page errors are on for the project; no file yet means none */
+  function hlRelayErrors(){
+    var tok = RS && RS.token && RS.token(); if(!tok) return Promise.resolve({no:"signed out"});
+    return relayFetch(RELAY_URL + "/" + RELAY_PROJECT + "/file/health/errors.json", {cache:"no-store", headers:{"Authorization":"Bearer " + tok}})
+      .then(function(r){
+        if(r.status === 404) return {list:[]};
+        if(!r.ok) return {no:"HTTP " + r.status};
+        return r.json().then(function(b){
+          var bytes = Uint8Array.from(atob(String(b.content || "")), function(c){ return c.charCodeAt(0); });
+          return {list:JSON.parse(new TextDecoder().decode(bytes)).errors || []};
+        });
+      }).catch(function(e){ return {no:String(e && (e.message || e.code) || e)}; });
+  }
   function hlSaved(d){ d = d || {}; return d.savedAt || d.writtenAt || d.updatedAt || d.updated || (d.doc && (d.doc.savedAt || d.doc.updatedAt)) || ""; }
   /* feeds: how often each should update, in days, before it shows late (yellow) and then stale (red) */
   var HL_FEEDS = [
@@ -13709,6 +13723,23 @@ a series deal is counted once, at its full amount.</div>
       rows.push({grp:"saves", key:"page-errors", name:"Page Errors, Last 3 Days", what:"Errors on people's screens while using the portal", when:perrs.length ? perrs[0].at : "", every:"",
         level:perrs.length ? "warn" : "ok", note:perrs.length ? perrs.length + " page error" + (perrs.length === 1 ? "" : "s") + " (" + perrs[0].msg.slice(0, 80) + ")" : "None", repNote:perrs.length ? "errors on people's screens in the last 3 days" : "",
         fix:"Open the portal's System Health for the messages and who saw them, then tell the portal's Claude"});
+      /* a copy that can't read the file keeps what the last check found, so the report doesn't flip back and forth */
+      var relayRow = {grp:"saves", key:"relay-page-errors", name:"Relay Page Errors, Last 24 Hours", what:"Errors on the prospectuses' screens, kept by the save relay", when:"", every:"", level:"ok", note:"None",
+        fix:"Read health/errors.json in GitMISMO/sponsorship-data for the page and message, then tell the Prospectus's Claude"};
+      rows.push(relayRow);
+      var relayDone = hlRelayErrors().then(function(re){
+        if(re.no){
+          var was = ((HL.hm || {}).problems || []).filter(function(p){ return p.key === "relay-page-errors"; })[0];
+          relayRow.level = was ? "warn" : "info"; relayRow.note = was ? was.note : "Only the hourly robot can read it for now";
+        } else {
+          var recent = re.list.filter(function(x){ return x && hlAge(x.last) <= 1; }).sort(function(a, b){ return String(b.last).localeCompare(String(a.last)); });
+          if(recent.length){
+            relayRow.level = "warn"; relayRow.when = recent[0].last;
+            relayRow.note = recent.length + " kind" + (recent.length === 1 ? "" : "s") + " of page error (" + String(recent[0].page || "") + ": " + String(recent[0].msg || "").slice(0, 80) + ")";
+          }
+        }
+        if(relayRow.level === "warn") relayRow.repNote = "errors on the prospectuses' screens in the last 24 hours";
+      });
       rows.push({grp:"saves", key:"saves-failed", name:"Failed Saves, Last 7 Days", what:"Changes someone made that did not save (the portal says Not Saved on screen)", when:errs.length ? errs[0].at : "", every:"",
         level:errs.length ? "warn" : "ok", note:errs.length ? errs.length + " failed save" + (errs.length === 1 ? "" : "s") : "None",
         fix:"The person was told on screen to make the change again; many at once usually means the relay was down"});
@@ -13722,7 +13753,7 @@ a series deal is counted once, at its full amount.</div>
       rows.push({grp:"saves", key:"rate-limit", name:"GitHub's Hourly Limit", what:"Every app's relay calls share 5,000 GitHub calls an hour; when they run out, this page pauses its refreshes and saves wait, then carry on by themselves", when:RL.hitAt || "", every:"",
         level:rlOn || rlRecent ? "warn" : "ok", repNote:rlOn ? "Reached; refreshes are paused for now" : rlRecent ? "Reached, now over" : "", note:rlOn ? "Reached; refreshes paused until " + new Date(RL.until).toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"}) : rlRecent ? "Reached, now over" : "Not reached",
         fix:"Nothing to do for one pause; if it happens every day, an app is reading too often"});
-      return hlStorage().then(function(st){
+      return relayDone.then(hlStorage).then(function(st){
         /* the storage watch (CN-278, December 6, 2026): any file over 70% of the relay's 1 MB limit (716,800 bytes) is a
            Problem, named with its size, so it reaches the Failure Watcher well before a save could fail */
         var top = st && st.files && st.files[0];

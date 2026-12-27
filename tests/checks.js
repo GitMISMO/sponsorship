@@ -1407,6 +1407,18 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(!fs0 || !fs1 || fs0.since === fs1.since, 'the same problem got a new since date from one check to the next');
     expect(await P(portal, () => /Failure Watcher/.test(document.getElementById('hl-checks').innerText)), 'System Health does not say its problems go to the Failure Watcher');
   });
+  await check('the save relay\'s page errors from the last 24 hours are a Warning on System Health and in the health report (CN-619)', async () => {
+    const get = () => P(portal, () => { window.__health.restore(); return window.__health.check().then(r => (r || []).find(x => x.key === 'relay-page-errors')); });
+    const none = await get();
+    expect(none && none.level === 'ok', 'with no errors file the line is not fine: ' + JSON.stringify(none));
+    await P(portal, () => { const s = JSON.parse(JSON.stringify({ errors: [{ page: 'spring', msg: 'Made-up error \u2013 test', last: new Date().toISOString(), count: 2 }, { page: 'fall', msg: 'Old', last: '2020-01-01T00:00:00Z', count: 1 }] })); window.__practice.write('health/errors', d => Object.assign(d, s)); });
+    const row = await get();
+    expect(row && row.level === 'warn' && /^1 kind of page error \(spring: Made-up error \u2013 test\)$/.test(row.note), 'a recent relay page error is not a Warning: ' + JSON.stringify(row));
+    const rep = await fileOf('health-report');
+    expect(rep.problems.some(p => p.key === 'relay-page-errors' && p.level === 'amber'), 'it is not in data/health-report.json: ' + JSON.stringify(rep.problems).slice(0, 300));
+    await P(portal, () => window.__practice.write('health/errors', d => { d.errors = []; }));
+    await get();
+  });
   await check('a data file over 70% of the relay\'s 1 MB limit is a Problem on System Health and in the health report, by name and size (CN-278)', async () => {
     const st0 = await P(portal, () => { window.__health.restore(); return window.__health.check().then(r => (r || []).find(x => x.key === 'storage')); });
     expect(st0 && st0.level === 'ok' && /% of 1 MB/.test(st0.note), 'the Storage line is missing or not fine with the practice data: ' + JSON.stringify(st0));

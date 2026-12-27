@@ -1,5 +1,6 @@
 # Changelog
 
+- 2026-12-27: System Health now really reads the save relay's page errors (Map Check CN-769). The Dec 17 change (CN-619) was recorded as live, but its code never reached the portal. Relay Page Errors, Last 24 Hours is a Warning when the prospectuses have had errors, and goes to the Failure Watcher. For now only the hourly robot can read the file, and nothing is written to it until the relay's page errors are switched on for sponsorship.
 - 2026-12-21: An out-of-office or other automatic reply from MISMO staff is set aside instead of waiting under Forwarded Emails Without a Company.
 - 2026-12-21: The outbox stays small (CN-721, approved by Jonna). The outbox keeps each invoice PDF once (as a reference plus the flow's list copy) and drops it after sending; sent emails over 30 days old move into monthly `outbox-YYYY-MM` files.
 - 2026-12-17: System Health reads the save relay's page errors (CN-619). A Relay Page Errors warning (amber only, errors from the last 24 hours that the relay keeps in health/errors.json) now reaches data/health-report.json and the Failure Watcher.

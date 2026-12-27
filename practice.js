@@ -162,6 +162,11 @@
     var body = init && init.body;
     var u; try{ u = new URL(url, location.href); }catch(e){ return Promise.reject(new TypeError("bad address")); }
     var m = /^\/([a-z0-9-]+)\/data\/([a-z0-9-]+(?:\/[a-z0-9-]+)?)$/.exec(u.pathname);
+    /* the save relay's page errors (CN-619), answered as its file route does: the content in base64 */
+    if(/\.on\.aws$/.test(u.hostname) && u.pathname === "/sponsorship/file/health/errors.json"){
+      var pe = store().files["health/errors"];
+      return pe ? reply(200, {content: btoa(unescape(encodeURIComponent(JSON.stringify(pe.data))))}) : reply(404, {error: "NOT_FOUND"});
+    }
     /* another system's files (Summit HQ's, say) are kept apart as "<project>:<name>" */
     if(/\.on\.aws$/.test(u.hostname) && m) return relay(method, m[1] === "sponsorship" ? m[2] : m[1] + ":" + m[2], body);
     if(/powerplatform\.com$|logic\.azure\.com$/.test(u.hostname)){
@@ -255,7 +260,7 @@
     store: store, reset: reset,
     file: function(n){ var f = store().files[n]; return f ? JSON.parse(JSON.stringify(f.data)) : null; },
     /* someone else saving in between, the way a second person or a flow would */
-    write: function(n, fn){ var s = store(), f = s.files[n]; fn(f.data); f.sha++; keep(); },
+    write: function(n, fn){ var s = store(), f = s.files[n] || (s.files[n] = {data: {}, sha: 1}); fn(f.data); f.sha++; keep(); },
     list: function(){ return JSON.parse(JSON.stringify(store().list)); },
     /* change the practice Sponsorship Requests list the way a missed flow run would leave it */
     setList: function(fn){ fn(store().list); keep(); },

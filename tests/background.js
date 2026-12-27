@@ -137,6 +137,13 @@ async function signIn() {
       await route.fulfill({ status: out.status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(out.body) });
     });
   }
+  /* The save relay's page errors (CN-619), for System Health: read only, from the data repo's health folder */
+  if (dataToken) await ctx.route(/\.on\.aws\/sponsorship\/file\/health\/errors\.json$/, async route => {
+    const r = await gh(dataToken, GH + '/contents/health/errors.json?ref=main').catch(() => null);
+    const f = r && r.ok ? await r.json() : null;
+    await route.fulfill({ status: f ? 200 : (r ? r.status : 502), contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify(f ? { content: String(f.content || '').replace(/\s/g, '') } : { error: 'NOT_FOUND' }) });
+  });
   /* Bernie's Registration Desk entries (Summit HQ, November 19, 2026): read only, from Summit HQ's
      data repo, with SUMMIT_HQ_DATA_TOKEN if there is one, otherwise the same data key. A key that
      can't read it just means the entries wait for someone to open the portal. */

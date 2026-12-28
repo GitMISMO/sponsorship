@@ -109,6 +109,14 @@ async function open(url, opts = {}) {
   return page;
 }
 const P = (page, fn, arg) => page.evaluate(fn, arg);
+/* Waits until fn() is true in the page. Never page.waitForFunction: after its first look it runs as eval inside the
+   page, which the page safety list refuses (CN-229), so it failed whenever the portal took a moment. */
+async function until(page, fn, timeout = 25000) {
+  for (const end = Date.now() + timeout; !(await page.evaluate(fn));) {
+    if (Date.now() > end) throw new Error('still waiting after ' + timeout / 1000 + ' seconds for: ' + fn);
+    await page.waitForTimeout(200);
+  }
+}
 const apps = page => P(page, () => { const d = window.__practice.file('applications').docs; return Object.keys(d).map(id => Object.assign({ id }, d[id])); });
 const appBy = async (page, test) => (await apps(page)).find(test);
 
@@ -425,7 +433,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await portal.waitForTimeout(300);
     await portal.click('.tab[data-view="stock"]');
-    await portal.waitForFunction(() => !/Checking the Sponsorship Requests list/.test(document.getElementById('stock-body').textContent), null, { timeout: 25000 }).catch(() => {});
+    await until(portal, () => !/Checking the Sponsorship Requests list/.test(document.getElementById('stock-body').textContent), 25000).catch(() => {});
     let note = await P(portal, () => (document.getElementById('view-stock') || document.body).textContent);
     expect(/Sponsorship Requests list matches these records/.test(note), 'the list check did not say the list matches: ' + (note.match(/Sponsorship Requests list[^.]*\./) || ['(nothing)'])[0]);
     /* a missed flow run: Fabrikam's row is lost and a stray sold slot appears */
@@ -436,13 +444,13 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     await portal.reload(); await portal.waitForTimeout(13000);
     await P(portal, () => { const c = document.getElementById('d-close'); if (c && c.offsetParent) { c.click(); const u = document.getElementById('uns-dlg'); if (u && u.open) document.getElementById('uns-discard').click(); } });
     await portal.click('.tab[data-view="stock"]');
-    await portal.waitForFunction(() => !/Checking the Sponsorship Requests list/.test(document.getElementById('stock-body').textContent), null, { timeout: 25000 }).catch(() => {});
+    await until(portal, () => !/Checking the Sponsorship Requests list/.test(document.getElementById('stock-body').textContent), 25000).catch(() => {});
     await portal.waitForTimeout(2000);
     note = await P(portal, () => (document.getElementById('view-stock') || document.body).textContent);
     /* CN-120: a check that runs on its own reports on System Health, not on Inventory */
     expect(!/doesn.t match these records|couldn.t be checked|Availability flow/.test(note), 'Inventory still shows the list check\'s problem: ' + (note.match(/Sponsorship Requests list[\s\S]{0,200}/) || ['(nothing)'])[0]);
     await portal.click('.tab[data-view="health"]'); await portal.waitForTimeout(300);
-    await portal.click('#hl-now'); await portal.waitForFunction(() => !document.getElementById('hl-now').disabled, null, {timeout: 20000});
+    await portal.click('#hl-now'); await until(portal, () => !document.getElementById('hl-now').disabled, 20000);
     note = await P(portal, () => document.getElementById('hl-feeds').innerText);
     expect(/Sponsorship Requests List/.test(note) && /Warning:/.test(note) && /Fabrikam Title/.test(note) && /Banner Sponsor/.test(note) && /What fixes it/.test(note), 'the mismatch is not on System Health: ' + (note.match(/Sponsorship Requests List[\s\S]{0,400}/) || ['(nothing)'])[0]);
     const row = (await P(portal, () => window.__practice.list())).find(r => r.reference === 'MS27-T0003');
@@ -1385,7 +1393,7 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(other, 'System Health shows in the menu for an admin who is not Jonna');
     expect(await P(portal, () => !document.getElementById('money-stamp').classList.contains('stale')), 'the MISMO Money date in the left panel is still marked late (CN-120)');
     await portal.click('.tab[data-view="health"]'); await portal.waitForTimeout(300);
-    await portal.click('#hl-now'); await portal.waitForFunction(() => !document.getElementById('hl-now').disabled, null, {timeout: 20000});
+    await portal.click('#hl-now'); await until(portal, () => !document.getElementById('hl-now').disabled, 20000);
     const v = await P(portal, () => ({feeds: document.getElementById('hl-feeds').innerText, email: document.getElementById('hl-email').innerText, saves: document.getElementById('hl-saves').innerText, checks: document.getElementById('hl-checks').innerText, rules: document.getElementById('hl-rules').innerText}));
     expect(/MISMO Money Payments/.test(v.feeds) && /Prospectus Applications/.test(v.feeds) && /mismosponsor@ Mailbox/.test(v.feeds) && /Registration Desk/.test(v.feeds) && /MISMO Media Benefits/.test(v.feeds) && /Member 360 Sponsorship List/.test(v.feeds), 'a feed is missing from System Health: ' + v.feeds.slice(0, 300));
     expect(/Team Emails Flow/.test(v.email) && /Failed Emails/.test(v.email), 'the email checks are missing');

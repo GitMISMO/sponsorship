@@ -1,5 +1,6 @@
 # Changelog
 
+- 2026-12-28: The weekly check no longer fails now and then on logging a touchpoint (Failure Watcher). The form moves the cursor to What Happened just after opening, and the check could type Next Step before that; `tests/checks.js` now waits for it. The portal itself is unchanged.
 - 2026-12-28: The checks no longer fail when the portal takes a moment (Failure Watcher). Waiting with `page.waitForFunction` is refused by the page safety list after its first look, so `tests/checks.js` now waits with its own `until` helper; use that. The portal itself is unchanged.
 - 2026-12-27: System Health now really reads the save relay's page errors (Map Check CN-769). The Dec 17 change (CN-619) was recorded as live, but its code never reached the portal. Relay Page Errors, Last 24 Hours is a Warning when the prospectuses have had errors, and goes to the Failure Watcher. For now only the hourly robot can read the file, and nothing is written to it until the relay's page errors are switched on for sponsorship.
 - 2026-12-21: An out-of-office or other automatic reply from MISMO staff is set aside instead of waiting under Forwarded Emails Without a Company.

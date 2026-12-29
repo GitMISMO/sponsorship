@@ -1335,13 +1335,15 @@ const appBy = async (page, test) => (await apps(page)).find(test);
     expect(/Badge artwork/.test(act), 'the email to mismosponsor@ is not in the company\'s activity');
     /* Log a Touchpoint: a call about the summit, with a follow-up date (Northwind has no open prospect, so it stays on the touchpoint) */
     await portal.click('[data-conote]');
+    /* the form puts the cursor in What Happened a moment after it opens; typing before that can land Next Step there */
+    await until(portal, () => document.activeElement && document.activeElement.id === 'cp-note');
     await portal.selectOption('#cp-tptype', 'Call'); await portal.selectOption('#cp-tpabout', 'summit');
     await portal.fill('#cp-note', 'Called about Spring, automated check');
     await portal.fill('#cp-tpnext', 'Send the Spring options'); await portal.fill('#cp-tpdue', await P(portal, () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }));
     await portal.click('[data-conotesave]'); await portal.waitForTimeout(1500);
     const notes = Object.entries((await fileOf('touchpoints')).docs).map(([id, t]) => Object.assign({id}, t)).filter(t => t.co === 'northwindlending' && t.type === 'Call');
     const tp = notes.find(t => /automated check/.test(t.summary));
-    expect(tp && tp.about === 'summit' && tp.next && tp.next.text === 'Send the Spring options', 'the touchpoint was not saved with what it is about and its follow-up');
+    expect(tp && tp.about === 'summit' && tp.next && tp.next.text === 'Send the Spring options', 'the touchpoint was not saved with what it is about and its follow-up: ' + JSON.stringify(notes));
     await portal.click('[data-cotab="overview"]');
     const ov = await P(portal, () => document.querySelector('#cp-body .cp-panel').innerText);
     expect(/Follow-Ups/i.test(ov) && /Send the Spring options/.test(ov), 'the follow-up is not on the company');
